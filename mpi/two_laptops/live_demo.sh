@@ -11,6 +11,7 @@ LOG=mpi/logs/live.jsonl
 mkdir -p mpi/logs
 case "${1:-}" in
   page)
+    pkill -f "simulator.server --port 8769" 2>/dev/null && sleep 1   # replace an older live page
     exec .venv/bin/python -m simulator.server --port 8769 --open --follow "$LOG" ;;
   run)
     shift
