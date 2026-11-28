@@ -107,3 +107,19 @@ screenshot of this output for the report.
 - Same program, same results, now on **two physical machines** connected by Wi-Fi.
 - Cars 4 and 5 exchange their messages over the real network, so real network latency is part of
   the run. The `ms per step` in the output shows how much the network costs compared with one laptop.
+
+## Live demo (two laptops, in real time)
+
+On laptop A, two terminals:
+```bash
+bash mpi/two_laptops/live_demo.sh page                        # opens the live page (port 8769)
+bash mpi/two_laptops/live_demo.sh run neurcomm --brake-at 30  # one 60 s run in real time
+```
+The page draws one dashed box per laptop around its cars and marks the V2V link between car 4 and
+car 5, which goes over Wi-Fi. Start another run (any controller, any options such as
+`--delay 5 --fallback radar`) and the page picks it up by itself.
+
+On laptop B, to show its car processes working at the same time:
+```bash
+/Users/Shared/platoon/.venv/bin/python /Users/Shared/platoon/mpi/two_laptops/watch_cars.py
+```

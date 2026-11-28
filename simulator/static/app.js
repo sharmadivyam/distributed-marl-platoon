@@ -9,6 +9,8 @@ const COL = {
   beacon: C('--msg-beacon'), data: C('--msg-data'),
 };
 const LIAR = '#8e4ec6';      // malicious (Byzantine) car
+const MACHINE_COL = ['#7fd1c1', '#ffcf70'];   // laptop A (with the road), laptop B
+const CROSS_COL = '#ffd166';                  // V2V link that crosses between two machines
 const MSG_STYLE = {
   beacon: { color: COL.beacon, r: 2.6 },
   state: { color: COL.data, r: 3.4 },
@@ -101,6 +103,9 @@ function fillControls(cfg) {
     if (sel.innerHTML !== opts) sel.innerHTML = opts;
     sel.value = String(cfg.section);
   }
+  // a live run cannot be paused, rewound or sped up from the page
+  for (const id of ['play', 'reset', 'auto']) $(id).hidden = !!cfg.live;
+  $('speed').parentElement.hidden = !!cfg.live;
   $('about').hidden = !cfg.about;
   $('about').textContent = cfg.about || '';
 }
@@ -224,13 +229,47 @@ function drawRoad(k, alpha) {
   for (const y of [5, h - 5]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
   ctx.restore();
 
+  // run spread over several machines: one dashed box per machine around its cars
+  const lane = S.cfg.lanes[k];
+  const hostOf = (id) => (lane.hosts ? (id < 0 ? lane.road_host : lane.hosts[id]) : null);
+  const machines = lane.hosts ? [...new Set([lane.road_host].concat(lane.hosts))] : [];
+  if (machines.length > 1) {
+    const cw = Math.max(18, Math.min(28, CAR_LEN_M * scale));
+    machines.forEach((name, gi) => {
+      const ids = [-1].concat(lane.hosts.map((_, i) => i)).filter((id) => hostOf(id) === name);
+      const px = ids.map(pos);
+      const x0 = Math.min(...px) - cw / 2 - 7, x1 = Math.max(...px) + cw / 2 + 7;
+      const col = MACHINE_COL[gi % MACHINE_COL.length];
+      ctx.save();
+      ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([7, 4]);
+      roundRect(ctx, x0, 17, x1 - x0, h - 39, 8); ctx.stroke();
+      ctx.restore();
+      const cars = ids.filter((i) => i >= 0).map((i) => i + 1);
+      const what = (ids.includes(-1) ? 'road + ' : '') + 'cars ' + cars[0] + '-' + cars[cars.length - 1];
+      ctx.fillStyle = col;
+      ctx.font = '600 11px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText('Laptop ' + String.fromCharCode(65 + gi) + ': ' + name + '  (' + what + ')', x0 + 4, 9);
+    });
+  }
+
   // V2V links: messages to the car behind travel on the upper line, to the car in front on the lower
-  const links = S.cfg.lanes[k].links;
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = COL.link;
+  const links = lane.links;
+  const crosses = (src, dst) => machines.length > 1 && hostOf(src) !== hostOf(dst);
   for (const [src, dst] of links) {
     const y = src < dst ? yFwd : yBwd;
+    ctx.lineWidth = crosses(src, dst) ? 2.5 : 1;
+    ctx.strokeStyle = crosses(src, dst) ? CROSS_COL : COL.link;
     ctx.beginPath(); ctx.moveTo(pos(src), y); ctx.lineTo(pos(dst), y); ctx.stroke();
+  }
+  if (machines.length > 1) {                         // label the link that goes over the network
+    const cut = links.find(([src, dst]) => crosses(src, dst) && src >= 0 && dst >= 0);
+    if (cut) {
+      ctx.fillStyle = CROSS_COL;
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Wi-Fi', (pos(cut[0]) + pos(cut[1])) / 2, yCar);
+    }
   }
   if (moving) {
     for (const [src, dst, kind] of links) {
@@ -324,7 +363,7 @@ function drawRoad(k, alpha) {
 
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.textAlign = 'right';
-  ctx.fillText('driving direction →', w - 8, 16);
+  if (machines.length < 2) ctx.fillText('driving direction →', w - 8, 16);   // laptop labels go there
   if (X(xs[xs.length - 1]) < 8) {
     ctx.textAlign = 'left';
     ctx.fillText('← platoon continues', 8, 16);

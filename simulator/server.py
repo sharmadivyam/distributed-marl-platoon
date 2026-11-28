@@ -260,6 +260,71 @@ class Replay:
             return True
 
 
+class Follow:
+    """Shows an MPI run live, while mpi/platoon_mpi.py is still writing it (--log FILE). Every new
+    run written to the same file is picked up automatically, so the page can stay open."""
+
+    def __init__(self, hub, path):
+        self.hub, self.path = hub, path
+        self.lock = threading.RLock()
+
+    def handle(self, line):
+        rec = json.loads(line)
+        if 'config' in rec:
+            cfg = rec['config']
+            out = dict(cfg)
+            lane = dict(cfg['lanes'][0])
+            lane['label'] = '%s  |  %s' % (lane['label'], cfg['network'])
+            out['lanes'] = [lane]
+            out['network'] = 'Live MPI run'
+            out['live'] = True
+            hosts = lane.get('hosts') or []
+            if len(set(hosts + [lane.get('road_host')])) > 1:
+                groups = {}
+                for i, name in enumerate(hosts):
+                    groups.setdefault(name, []).append(i + 1)
+                out['about'] = 'Live: the road runs on %s; %s.' % (lane['road_host'], '; '.join(
+                    'cars %d-%d on %s' % (c[0], c[-1], name) for name, c in groups.items()))
+            else:
+                out['about'] = 'Live: all processes on this machine.'
+            self.hub.publish('config', out)
+        elif 'frame' in rec:
+            frame = rec['frame']
+            frame.update({'playing': True, 'speed': 1.0})
+            self.last = frame
+            self.hub.publish('frame', frame)
+        elif 'summary' in rec and getattr(self, 'last', None):
+            self.last['playing'] = False          # run finished: stop the animation on the last step
+            self.hub.publish('frame', self.last)
+
+    def run(self):
+        pos, inode, buf = 0, None, ''
+        while True:
+            try:
+                st = os.stat(self.path)
+            except FileNotFoundError:
+                time.sleep(0.2)
+                continue
+            if st.st_ino != inode or st.st_size < pos:     # a new run started: read from the top
+                pos, inode, buf = 0, st.st_ino, ''
+            if st.st_size > pos:
+                with open(self.path) as f:
+                    f.seek(pos)
+                    buf += f.read()
+                    pos = f.tell()
+                *lines, buf = buf.split('\n')
+                for line in lines:
+                    if line.strip():
+                        try:
+                            self.handle(line)
+                        except ValueError:
+                            pass
+            time.sleep(0.03)
+
+    def command(self, msg):
+        return True       # a live run cannot be paused or rewound from the page
+
+
 class Handler(BaseHTTPRequestHandler):
     sim = None
     hub = None
@@ -340,6 +405,8 @@ def main():
     parser.add_argument('--sections', metavar='JSON',
                         help='play back MPI runs grouped in sections: a JSON list of '
                              '{"title": ..., "about": ..., "logs": [...]} (see mpi/demo_sections.json)')
+    parser.add_argument('--follow', metavar='LOG',
+                        help='show an MPI run live while it is written to LOG (platoon_mpi.py --log LOG)')
     parser.add_argument('--extra', metavar='JSON',
                         help='with --sections: extra lanes (new ideas, see ideas/README.md) appended to the '
                              'sections with the same title, a JSON list of {"title": ..., "logs": [...]}')
@@ -347,7 +414,10 @@ def main():
     logging.disable(logging.INFO)
 
     hub = Hub()
-    if args.sections:
+    if args.follow:
+        sim = Follow(hub, args.follow)
+        print('Waiting for a run to be written to %s ...' % args.follow, flush=True)
+    elif args.sections:
         with open(args.sections) as f:
             sections = json.load(f)
         if args.extra:      # added lanes only; the sections' own runs are not changed

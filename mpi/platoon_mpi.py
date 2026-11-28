@@ -533,7 +533,10 @@ def road_main(comm, args, config):
                   'network': 'MPI, ' + (', '.join(faults) if faults else 'no faults'),
                   'lanes': [{'key': 'mpi', 'label': label,
                              'comm': {'ia2c': 'state', 'neurcomm': 'neurcomm'}.get(args.controller, 'beacon'),
-                             'links': links_for(args.controller, n)}]}
+                             'links': links_for(args.controller, n),
+                             # which machine runs the road and each car (the page boxes them per laptop)
+                             'road_host': hosts[0].split('.')[0],
+                             'hosts': [h.split('.')[0] for h in hosts[1:]]}]}
 
     def frame(t, tick_stats, status, collision_t):
         rel = -np.cumsum(env.hs_cur)
@@ -614,6 +617,7 @@ def road_main(comm, args, config):
             status, collision_t = 'collision', round((t + 1) * env.dt, 1)
         if log:
             log.write(json.dumps({'frame': frame(t + 1, stats, status, collision_t)}) + '\n')
+            log.flush()       # so that the page can follow a run live (server --follow)
         if status != 'ok' or done:
             break
         if args.realtime:
