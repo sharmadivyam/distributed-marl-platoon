@@ -83,6 +83,7 @@ All new options are switched off by default, so every earlier run behaves exactl
 checked this by running \texttt{mpi/check\_mpi.py} again, which still gives identical results, and by
 recording earlier demo runs again, which came out the same frame for frame. We then ran the same
 delay and loss tests as in Chapter~\ref{ch:faults}, on the same 10 test roads, on MPI.
+Table~\ref{tab:predict} and Figure~\ref{fig:predict} show the results.
 
 \begin{table}[H]
   \centering
@@ -113,7 +114,7 @@ delay and loss tests as in Chapter~\ref{ch:faults}, on the same 10 test roads, o
   \label{fig:predict}
 \end{figure}
 
-Table~\ref{tab:predict} and Figure~\ref{fig:predict} show the results:
+The main points are:
 \begin{itemize}
   \item \textbf{Radar + learned prediction is the best fallback for longer delays.} It stays almost
         flat between $-78.7$ and $-79.2$ all the way up to 1 s, close to NeurComm's score

@@ -69,7 +69,8 @@ one, so the damage stays small.
 Here every V2V message arrives a fixed number of steps late. This turned out to be far more
 dangerous than loss (Table~\ref{tab:delay}, Figure~\ref{fig:delay}). With old values, the fixed
 controller crashes on 2 of 10 roads at 0.3 s delay, on 7 of 10 at 0.5 s and on all 10 at 1 s.
-With the radar estimate nobody crashes.
+With the radar estimate nobody crashes. Figure~\ref{fig:shotdelay} shows the moment the fixed
+controller crashes when every message is 0.5 s old.
 
 \begin{table}[H]
   \centering
@@ -193,6 +194,7 @@ So we added gossip:
         cars ignored just by accusing them.
   \item From then on, cars 3 and 5 ignore everything car 4 sends.
 \end{itemize}
+Figure~\ref{fig:shotgossip} shows this in the simulator, right after car 5's warning reaches car 3.
 
 \begin{figure}[H]
   \centering
