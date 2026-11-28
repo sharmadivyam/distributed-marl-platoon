@@ -12,7 +12,7 @@ break on purpose. Looking back at the objectives from Chapter~\ref{ch:intro}:
         on and with four times longer training.
   \item \textbf{Distributed execution.} Every car runs as its own MPI process with only its own
         part of the trained network, and the results are identical to the original code at every
-        one of 600 steps, for all controllers. \fillme{one sentence on the two-laptop run.}
+        one of 600 steps, for all controllers. The same program also ran across two laptops over a wireless network with identical results.
   \item \textbf{Distributed training.} Each car can also learn in its own process. With a small
         \texttt{Allgather} for global gradient clipping, the result equals central training up to
         float rounding.

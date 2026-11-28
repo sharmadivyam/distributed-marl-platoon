@@ -187,7 +187,8 @@ half of our training seeds, but NeurComm did not beat a simple hand-tuned contro
 our runs, so the reproduction is partial. Second, we turned the system into a real distributed
 system using MPI: every car is a separate process that only knows its own sensors and what its
 neighbours send it. We checked that this version gives exactly the same result as the original
-code at every one of the 600 steps, and we also distributed the training. Third, we used this
+code at every one of the 600 steps, also when the processes are spread over two laptops connected
+by a wireless network, and we also distributed the training. Third, we used this
 setup to study faults that the paper could not model: lost messages, late messages, crashed car
 processes and a malicious car that lies. Late messages turned out to be far more dangerous than
 lost ones, and using a car's own radar as a fallback removed every crash. A lying car crashed

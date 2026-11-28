@@ -60,7 +60,7 @@ The main things we built and found are:
 \begin{itemize}
   \item A message-passing version of the platoon with \texttt{mpi4py}, where each car holds only
         its own part of the trained network. For all controllers it matches the original code at
-        every one of 600 steps.
+        every one of 600 steps, also when the processes run on two laptops over a wireless network.
   \item Distributed training in which each car process has its own optimizer. A small MPI
         \texttt{Allgather} keeps its result equal to the original central trainer, up to float
         rounding.

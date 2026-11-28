@@ -176,36 +176,59 @@ crashed process and a purple car is a lying car.
 \label{sec:twomachines}
 
 So far all nine processes ran on one laptop. Because the program only uses MPI messages, the same
-code can be spread over several machines without changes. We ran it on two MacBooks connected
-over the same Wi-Fi network:
+code can be spread over several machines without any change. We ran it on two MacBook Air laptops
+(Apple Silicon, macOS):
 \begin{itemize}
   \item Laptop A runs rank 0 (the road) and cars 1 to 4; laptop B runs cars 5 to 8, as in the
-        dashed boxes of Figure~\ref{fig:mpiarch}. The V2V link between car 4 and car 5, and the
-        road's link to cars 5 to 8, now go over a real network.
-  \item Both laptops have the same Python version (3.9), the same Open MPI version and the
-        project at the same path. Open MPI starts the processes on laptop B over SSH, using a
-        host file that lists both machines, and places the ranks in order with
-        \texttt{--map-by slot}.
-  \item Each run prints which machine every rank runs on, so the split can be confirmed from the
-        output.
+        dashed boxes of Figure~\ref{fig:mpiarch}. The V2V messages between car 4 and car 5, and the
+        road's sensor and command messages for cars 5 to 8, therefore travel over a real wireless
+        network.
+  \item Both laptops have the same software: Python 3.9.6, PyTorch 2.8.0, \texttt{mpi4py} 4.1.2 and
+        Open MPI 5.0.11, with the project at the same path. Open MPI starts the processes on laptop
+        B over SSH with key-based login, using a host file that gives 5 slots to laptop A and 4 to
+        laptop B, and places the ranks in order (\texttt{--map-by slot}).
+  \item The campus Wi-Fi does not allow two laptops to connect to each other directly (client
+        isolation), so both laptops were connected to a mobile hotspot. The measured round-trip time
+        between them was about 20 ms on average.
 \end{itemize}
 
-Table~\ref{tab:twomachines} compares the same NeurComm run on one laptop and on two laptops.
-\fillme{results of the two-laptop run: one paragraph, the table values, and a screenshot of the
-terminal output showing ranks on both machines.}
+Table~\ref{tab:twomachines} compares the same NeurComm run on test road 100000 on one laptop and
+on two laptops, and Figure~\ref{fig:twomachines} shows the program output. Each run reports on
+which machine every rank runs, which confirms the split.
 
 \begin{table}[H]
   \centering
-  \caption{One laptop against two laptops (NeurComm, test road 100000).}
+  \caption{The same NeurComm run on one laptop and on two laptops (test road 100000).}
   \label{tab:twomachines}
   \begin{tabular}{@{}lll@{}}
     \toprule
      & One laptop & Two laptops\\
     \midrule
-    Processes per machine & 9 & \fillme{5 + 4}\\
-    Average reward & $-60.25$ & \fillme{value}\\
-    Same as the Python run at all 600 steps & yes & \fillme{yes/no}\\
-    Time per control step & \fillme{ms} & \fillme{ms}\\
+    Processes per machine & 9 & 5 + 4\\
+    Average reward & $-60.25$ & $-60.25$\\
+    Identical at all 600 steps & (reference) & yes\\
+    V2V messages / data & 13{,}200 / 2{,}472 KB & 13{,}200 / 2{,}472 KB\\
+    Time per control step & 1.14 ms & 27.58 ms\\
     \bottomrule
   \end{tabular}
 \end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{two_laptops_output.png}
+  \caption{Output of the two-laptop run. Ranks 0 to 4 run on laptop A and ranks 5 to 8 on laptop B,
+           and the run is identical to the one-laptop run at every step.}
+  \label{fig:twomachines}
+\end{figure}
+
+The result is identical at every one of the 600 steps. We repeated this for the other controllers,
+which also give exactly the same scores as on one laptop: $-44.51$ for the fixed controller and
+$-22.96$ for IA2C. The cost of the real network is time: one control step takes about 18 to 28 ms
+instead of about 1 ms, because every step waits for several messages that cross the wireless link.
+This is still well below the 100 ms of one control step, so the platoon could run in real time over
+this network.
+
+These runs used a long timeout of 5 s, so that every message is waited for. With the normal 50 ms
+timeout, real network delays appeared for the first time without any fault injection: 17 messages
+arrived after the timeout, and the cars used the fallback value for them. The run still ended
+without a collision and with the same average reward of $-60.25$.
