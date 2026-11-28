@@ -1,0 +1,59 @@
+[
+ {
+  "title": "Messages arrive 0.5 s late",
+  "logs": [
+   "ideas/logs/sections/delay_predict.jsonl",
+   "ideas/logs/sections/delay_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Messages 0.5 s late, radar fallback",
+  "logs": [
+   "ideas/logs/sections/delay_radar_predict.jsonl",
+   "ideas/logs/sections/delay_radar_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Half of all messages lost",
+  "logs": [
+   "ideas/logs/sections/drop_predict.jsonl",
+   "ideas/logs/sections/drop_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Normal driving, no faults",
+  "logs": [
+   "ideas/logs/sections/normal_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Leader brakes at 30 s",
+  "logs": [
+   "ideas/logs/sections/brake_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Car 4 crashes at 25 s, then the leader brakes",
+  "logs": [
+   "ideas/logs/sections/crash_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Car 4 is malicious, no defence",
+  "logs": [
+   "ideas/logs/sections/liar_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Car 4 is malicious, radar check on",
+  "logs": [
+   "ideas/logs/sections/liar_defense_robust.jsonl"
+  ]
+ },
+ {
+  "title": "Car 4 is malicious, radar check + gossip",
+  "logs": [
+   "ideas/logs/sections/liar_gossip_robust.jsonl"
+  ]
+ }
+]

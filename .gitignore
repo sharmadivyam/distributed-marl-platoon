@@ -27,3 +27,20 @@ mpi/train/**
 !mpi/train/**/
 !mpi/train/**/data/*.ini
 !mpi/train/**/data/train_log.jsonl
+
+# new ideas: keep code, results and the small predictor model, not the run logs or training runs
+ideas/predict/logs/
+ideas/logs/
+ideas/robust/runs/
+ideas/**/*.log
+ideas/**/__pycache__/
+
+# report build files (rebuild with: cd demo/final_report/latex && tectonic main.tex)
+demo/final_report/latex/*.aux
+demo/final_report/latex/*.log
+demo/final_report/latex/*.toc
+demo/final_report/latex/*.lof
+demo/final_report/latex/*.lot
+demo/final_report/latex/*.out
+demo/final_report/latex/main.pdf
+demo/final_report/latex/assets/certificate.pdf

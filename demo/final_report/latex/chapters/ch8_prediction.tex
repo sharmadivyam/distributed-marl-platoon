@@ -1,0 +1,145 @@
+\chapter{Our Extension: Predicting Late Messages}
+\label{ch:predict}
+
+Chapter~\ref{ch:faults} left one clear weakness. When messages arrive late, NeurComm suffers the
+most of all controllers, and our best fallback, the radar estimate, only partly fixes it: at 0.5 s
+delay NeurComm still scores $-82.8$ against $-75.8$ without delay. The radar can replace the front
+car's speed, but a NeurComm message also contains the neighbour's observation, its last decision
+and its hidden state, and the car simply reuses old values for all of them. This chapter tests
+an idea of our own: if a message is $k$ steps old, \emph{predict what the neighbour would be
+saying now} instead of reusing what it said back then.
+
+\section{Idea}
+
+Every message already carries the step it was sent at, so a receiver always knows how old a
+message is. When it gets an old message, it can push the values forward by that age. We tried two
+ways of doing this: a simple one based on physics, and a learned one.
+
+\section{Physics Prediction}
+
+The beacon now also carries the sender's acceleration $u_j$. This is one extra number, or 4 bytes
+per beacon. If the newest beacon from the front car is $k$ steps old, the receiver assumes the front
+car kept the same acceleration, as in Equation~(\ref{eq:predv}):
+\begin{equation}
+  \hat v_j(t) = v_j(t-k) + u_j(t-k)\, k\,\Delta t .
+  \label{eq:predv}
+\end{equation}
+The neighbour's 5-number observation is moved forward in the same way: its speed with
+Equation~(\ref{eq:predv}), and its gap with the relative speed it reported, as in
+Equation~(\ref{eq:predh}):
+\begin{equation}
+  \hat h_j(t) = h_j(t-k) + \Bigl( \Delta v_j(t-k) - \tfrac{1}{2}\, u_j(t-k)\, k\,\Delta t \Bigr)\, k\,\Delta t ,
+  \label{eq:predh}
+\end{equation}
+where $\Delta v_j$ is the speed of $j$'s front car minus $j$'s own speed. We never extrapolate
+further than 1 s ($k \le 10$). This part needs no training, but it cannot say anything about the
+hidden state.
+
+\section{Learned Prediction}
+
+For the rest of the message we trained a small network. Its input is the old 73-number message,
+the receiving car's own observation now and at the time the message was sent (local information
+that it always has), the age $k$, and whether the sender is in front or behind: 85 numbers in
+total. The output is the change of the whole 73-number message over those $k$ steps. The network
+is a multi-layer perceptron with two hidden layers of 128 units.
+
+To get training data, we recorded 240 normal NeurComm drives in the original Python simulator on
+roads 50000 and up, far away from both the training roads and the test roads. From these we
+cut pairs of ``message $k$ steps ago'' and ``message now'' for $k = 1$ to 10. We used 200 drives for
+training and kept 40 aside to check the error. Training takes about 5 minutes on the laptop.
+Table~\ref{tab:prederr} shows the error on the 40 held-out drives.
+
+\begin{table}[H]
+  \centering
+  \caption{Prediction error on held-out drives (mean squared error, lower is better).}
+  \label{tab:prederr}
+  \begin{tabular}{@{}rlrrr@{}}
+    \toprule
+    Age & Part of the message & Reuse old & Physics & Learned\\
+    \midrule
+    0.1 s & observation   & 0.00053 & 0.00044 & 0.00016\\
+          & hidden state  & 0.00003 & n/a     & 0.00002\\
+    0.3 s & observation   & 0.00379 & 0.00217 & 0.00016\\
+          & hidden state  & 0.00025 & n/a     & 0.00003\\
+    0.5 s & observation   & 0.01037 & 0.00485 & 0.00019\\
+          & hidden state  & 0.00072 & n/a     & 0.00005\\
+    1.0 s & observation   & 0.03754 & 0.02016 & 0.00039\\
+          & hidden state  & 0.00356 & n/a     & 0.00047\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+For a message that is 0.5 s old, the learned predictor's error is about 50 times smaller than
+reusing the old message on the observation part, and about 14 times smaller on the hidden state.
+The physics prediction roughly halves the error on the observation.
+
+We also combined both ideas into a third fallback, \emph{radar + prediction}. It takes the front
+car's speed from the radar estimate (Equation~(\ref{eq:radar})), which measures the present instead
+of guessing it, and uses the learned predictor for everything else in the message.
+
+\section{Results}
+
+All new options are switched off by default, so every earlier run behaves exactly as before. We
+checked this by running \texttt{mpi/check\_mpi.py} again, which still gives identical results, and by
+recording earlier demo runs again, which came out the same frame for frame. We then ran the same
+delay and loss tests as in Chapter~\ref{ch:faults}, on the same 10 test roads, on MPI.
+
+\begin{table}[H]
+  \centering
+  \caption{NeurComm with late messages on 10 test roads (average reward per step; crashed roads
+           in brackets). Without delay NeurComm scores $-75.8$.}
+  \label{tab:predict}
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Earlier fallbacks} & \multicolumn{3}{c}{Prediction (ours)}\\
+    \cmidrule(lr){2-3}\cmidrule(l){4-6}
+    Delay & Last value & Radar & Physics & Learned & Radar + learned\\
+    \midrule
+    0.1 s & $-82.2$ & $-80.4$ & $-76.8$ & $-76.6$ & $-78.9$\\
+    0.2 s & $-89.4$ & $-81.8$ & $-78.2$ & $-77.7$ & $-79.2$\\
+    0.3 s & $-98.9$ & $-82.4$ & $-80.1$ & $-79.5$ & $-79.1$\\
+    0.5 s & $-112.1$ & $-82.8$ & $-87.4$ & $-84.9$ & $\mathbf{-79.1}$\\
+    1.0 s & $-199.7$ (1) & $-83.2$ & $-162.7$ (1) & $-137.1$ & $\mathbf{-78.7}$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\textwidth]{predict_delay.png}
+  \caption{NeurComm's score against message delay on 10 test roads, for the earlier fallbacks and
+           for prediction. Radar + learned prediction stays almost flat up to 1 s.}
+  \label{fig:predict}
+\end{figure}
+
+Table~\ref{tab:predict} and Figure~\ref{fig:predict} show the results:
+\begin{itemize}
+  \item \textbf{Radar + learned prediction is the best fallback for longer delays.} It stays almost
+        flat between $-78.7$ and $-79.2$ all the way up to 1 s, close to NeurComm's score
+        without any delay ($-75.8$). It removes about half of what the radar estimate alone still
+        loses.
+  \item \textbf{The gain is consistent.} Compared road by road with the radar estimate, it wins on
+        10 of 10 roads at 0.3 s delay, on 7 of 10 at 0.5 s and on 8 of 10 at 1 s.
+  \item \textbf{For very short delays, prediction alone is enough.} At 0.1 to 0.2 s, physics or
+        learned prediction without the radar is slightly better. At 1 s, guessing speeds from old
+        accelerations breaks down ($-162.7$ with physics only), and measuring the present with
+        the radar becomes important.
+  \item \textbf{On the demo road} (road 100000, 0.5 s delay), NeurComm scores $-89.7$ with last
+        value, $-74.0$ with radar and $-64.3$ with radar + prediction, against $-60.3$ with no delay
+        at all.
+\end{itemize}
+
+We also looked at the cases where it does not help:
+\begin{itemize}
+  \item \textbf{Lost messages.} With 50\% of messages lost, all fallbacks are within 2 points of
+        each other (last value $-84.8$, radar $-78.8$, radar + prediction $-77.8$). A lost message
+        is replaced 0.1 s later anyway, so there is little to predict.
+  \item \textbf{IA2C.} The radar estimate already brings IA2C back to almost its normal score
+        ($-29.4$ against $-29.0$), so prediction cannot add anything there.
+\end{itemize}
+
+The cost is small: 4 extra bytes per beacon, and a small network that only runs when a message is
+late. When the network works normally, nothing changes. In the simulator, this run is shown as an
+extra row, ``NEW: NeurComm + radar + learned prediction'', in the three sections with late and lost
+messages.

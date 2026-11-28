@@ -1,0 +1,223 @@
+% End-term B.Tech project report, built with:  tectonic main.tex
+% Format: A4, Times New Roman 12 pt, 1.5 spacing, margins top/bottom 3 cm, left 4 cm, right 2 cm.
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage[a4paper,top=3cm,bottom=3cm,left=4cm,right=2cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\graphicspath{{../figures/}{assets/}}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{etoolbox}
+\AtBeginEnvironment{tabular}{\linespread{1.1}\selectfont}
+\AtBeginEnvironment{tabularx}{\linespread{1.1}\selectfont}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,skip=6pt]{caption}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.misc}
+\usepackage{pdfpages}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize\linespread{1.0}\selectfont,breaklines=true,columns=fullflexible,frame=single,
+        framesep=4pt,xleftmargin=4pt,xrightmargin=4pt,aboveskip=8pt,belowskip=8pt}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% things we still have to fill in by hand show up in red
+\newcommand{\fillme}[1]{\textcolor{red}{\textbf{[TO FILL: #1]}}}
+
+\renewcommand{\bibname}{References}
+\emergencystretch=3em
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{3}
+
+% project details
+\newcommand{\ProjectTitle}{Distributed Multi-Agent Reinforcement Learning for Vehicle Platoons}
+\newcommand{\Supervisor}{Dr. Archit Somani}
+\newcommand{\SupervisorDesignation}{\fillme{designation}, Department of Computer Science and Engineering}
+\newcommand{\ReportMonthYear}{\fillme{Month, Year}}
+\newcommand{\RepoURL}{https://github.com/sharmadivyam/distributed-marl-platoon}
+
+\begin{document}
+\pagenumbering{Alph}
+
+% ------------------------------------------------------------------ cover (repeated as first page)
+\begin{titlepage}
+\singlespacing
+\begin{center}
+\vspace*{-0.8cm}
+{\fontsize{24}{30}\selectfont \ProjectTitle\par}
+\vspace{0.8cm}
+{\normalsize Project Report Submitted in Partial Fulfilment of the Requirements for the Degree of\par}
+\vspace{0.9cm}
+{\Large\bfseries Bachelor of Technology\par}
+\vspace{0.4cm}
+{\large\bfseries\itshape in\par}
+\vspace{0.4cm}
+{\Large\bfseries Computer Science and Engineering\par}
+\vspace{0.9cm}
+{\large\itshape Submitted by\par}
+\vspace{0.4cm}
+{\large Anshika Pandey (Roll No. 2310110416)\par}
+{\large Divyam Sharma (Roll No. 2310110109)\par}
+\vspace{0.8cm}
+{\Large\bfseries\itshape Under the Supervision of\par}
+\vspace{0.4cm}
+{\large\bfseries \Supervisor\par}
+{\large \SupervisorDesignation\par}
+\vspace{1.0cm}
+\includegraphics[width=0.55\textwidth]{snu_logo.jpg}\par
+\vspace{0.4cm}
+{\large Department of Computer Science and Engineering\par}
+\vspace{0.5cm}
+{\normalsize \ReportMonthYear\par}
+\end{center}
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% ------------------------------------------------------------------ certificate (signed scan)
+\IfFileExists{assets/certificate.pdf}{%
+  \includepdf[pages=1]{assets/certificate.pdf}%
+}{%
+  \begin{center}
+  {\Large\bfseries Certificate\par}
+  \vspace{2cm}
+  \fillme{scanned certificate signed by the supervisor goes here. Save it as assets/certificate.pdf and rebuild; this page is replaced automatically.}
+  \end{center}
+  \clearpage
+}
+
+% ------------------------------------------------------------------ declaration
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
+We declare that this written submission represents our ideas in our own words and where
+others' ideas or words have been included, we have adequately cited and referenced the original
+sources. We also declare that we have adhered to all principles of academic honesty and integrity
+and have not misrepresented or fabricated or falsified any idea/data/fact/source in our
+submission. We understand that any violation of the above will be cause for disciplinary action
+by the University and can also evoke penal action from the sources which have thus not been
+properly cited or from whom proper permission has not been taken when needed.
+
+\vspace{2.5cm}
+\noindent\textbf{Name of the Student:} \underline{Anshika Pandey}\hfill
+\textbf{Signature and Date:} \rule{4.2cm}{0.4pt}\\[2.4cm]
+\noindent\textbf{Name of the Student:} \underline{Divyam Sharma}\hfill
+\textbf{Signature and Date:} \rule{4.2cm}{0.4pt}
+
+% ------------------------------------------------------------------ acknowledgement
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+We would like to thank \textbf{\Supervisor} for guiding us through this project and for pushing us to
+look at a machine learning paper the way a distributed systems person would: what actually runs
+where, what is sent to whom, and what happens when the network or a node misbehaves. Most of
+the interesting parts of this report came out of those discussions, including the push to make
+the system visible instead of only reporting numbers.
+
+We are also thankful to \fillme{name of the RL professor} for helping us with the reinforcement
+learning side of the project, especially in understanding why the training behaved the way it
+did.
+
+We thank the \textbf{Department of Computer Science and Engineering, Shiv Nadar Institution of
+Eminence} for the resources and the time to work on this project, and the authors of the
+NeurComm paper for releasing their code, which made this project possible in the first place.
+
+Finally, thanks to our families and friends for their patience during the many nights of
+training runs.
+
+\vspace{1cm}
+\noindent Regards,\\
+\textbf{Anshika Pandey}\\
+\textbf{Divyam Sharma}
+
+% ------------------------------------------------------------------ lists
+\tableofcontents
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begin{tabular}{@{}p{3cm}l@{}}
+A2C & Advantage Actor-Critic\\
+CACC & Cooperative Adaptive Cruise Control\\
+IA2C & Independent Advantage Actor-Critic\\
+LSTM & Long Short-Term Memory (a recurrent neural network layer)\\
+MARL & Multi-Agent Reinforcement Learning\\
+MLP & Multi-Layer Perceptron\\
+MPI & Message Passing Interface\\
+NC & NeurComm, the communication method proposed in the paper\\
+OVM & Optimal Velocity Model (the car-following controller)\\
+RL & Reinforcement Learning\\
+SSE & Server-Sent Events\\
+SUMO & Simulation of Urban MObility (traffic simulator)\\
+V2V & Vehicle-to-Vehicle communication\\
+\end{tabular}
+
+\vspace{0.8cm}
+\noindent\textbf{Symbols used most often}\\[4pt]
+\begin{tabular}{@{}p{3cm}l@{}}
+$h_i$ & gap (headway) between car $i$ and the car in front of it [m]\\
+$v_i$, $u_i$ & speed [m/s] and acceleration [m/s$^2$] of car $i$\\
+$h^{*}$, $v^{*}$ & target gap (20 m) and target speed (15 m/s)\\
+$\alpha$, $\beta$ & gains of the OVM controller, chosen by the agents\\
+$\Delta t$ & control step, 0.1 s\\
+$k$ & age of a message in control steps\\
+\end{tabular}
+
+% ------------------------------------------------------------------ abstract
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+Multi-agent reinforcement learning is often proposed for systems where many agents control a
+shared physical process and can only talk to their neighbours, such as traffic signals or cars
+driving in a platoon. The ICLR 2020 paper by Chu, Chinchali and Katti introduced NeurComm, a
+method where each agent learns what to send to its neighbours. In the paper, and in the
+authors' code, all agents still live inside one program: a "message" is just one row of a shared
+array that another agent reads. Nothing is ever late, lost or false.
+
+In this project we took the paper's car platoon task (8 cars following a leader) and did three
+things. First, we reproduced the paper with the authors' code. IA2C learned good controllers on
+half of our training seeds, but NeurComm did not beat a simple hand-tuned controller in any of
+our runs, so the reproduction is partial. Second, we turned the system into a real distributed
+system using MPI: every car is a separate process that only knows its own sensors and what its
+neighbours send it. We checked that this version gives exactly the same result as the original
+code at every one of the 600 steps, and we also distributed the training. Third, we used this
+setup to study faults that the paper could not model: lost messages, late messages, crashed car
+processes and a malicious car that lies. Late messages turned out to be far more dangerous than
+lost ones, and using a car's own radar as a fallback removed every crash. A lying car crashed
+every run of the hand-tuned controller, while a simple check against the car's own radar, plus a
+gossip warning sent around the liar, stopped all crashes in 180 runs with no false alarms.
+Finally, we added an idea of our own: a car that receives a late NeurComm message predicts what
+the neighbour would say now instead of reusing the old message. This keeps NeurComm close to its
+fault-free score even with 1 s old messages. A browser simulator shows all of these runs side by
+side.
+
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_literature}
+\input{chapters/ch3_problem}
+\input{chapters/ch4_reproduction}
+\input{chapters/ch5_mpi}
+\input{chapters/ch6_faults}
+\input{chapters/ch7_training}
+\input{chapters/ch8_prediction}
+\input{chapters/ch9_conclusion}
+\input{chapters/ch10_future}
+
+\input{chapters/references}
+
+\appendix
+\input{chapters/appendix}
+
+\end{document}

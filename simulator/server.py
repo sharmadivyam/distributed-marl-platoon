@@ -340,13 +340,23 @@ def main():
     parser.add_argument('--sections', metavar='JSON',
                         help='play back MPI runs grouped in sections: a JSON list of '
                              '{"title": ..., "about": ..., "logs": [...]} (see mpi/demo_sections.json)')
+    parser.add_argument('--extra', metavar='JSON',
+                        help='with --sections: extra lanes (new ideas, see ideas/README.md) appended to the '
+                             'sections with the same title, a JSON list of {"title": ..., "logs": [...]}')
     args = parser.parse_args()
     logging.disable(logging.INFO)
 
     hub = Hub()
     if args.sections:
         with open(args.sections) as f:
-            sim = Replay(hub, json.load(f))
+            sections = json.load(f)
+        if args.extra:      # added lanes only; the sections' own runs are not changed
+            with open(args.extra) as f:
+                for add in json.load(f):
+                    for sec in sections:
+                        if sec['title'] == add['title']:
+                            sec['logs'] = sec['logs'] + add['logs']
+        sim = Replay(hub, sections)
     elif args.replay:
         sim = Replay(hub, [{'title': 'Replay', 'logs': args.replay}])
     else:

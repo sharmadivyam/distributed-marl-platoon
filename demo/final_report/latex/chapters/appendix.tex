@@ -1,0 +1,81 @@
+\chapter{Source Code and How to Run It}
+\label{app:run}
+
+All code is in our GitHub repository \cite{ourrepo}:
+\begin{center}
+\url{https://github.com/sharmadivyam/distributed-marl-platoon}
+\end{center}
+It is built on the authors' PyTorch code \cite{deeprlnetwork}, which is kept in the repository
+together with its original README. Table~\ref{tab:files} lists the files we added.
+
+\begin{table}[H]
+  \centering
+  \caption{Main files added in this project.}
+  \label{tab:files}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l Y@{}}
+    \toprule
+    File & What it does\\
+    \midrule
+    \texttt{mpi/platoon\_mpi.py} & the platoon on MPI: road and car processes, fault injection,
+                                   radar check, gossip, prediction fallback\\
+    \texttt{mpi/check\_mpi.py} & checks that the MPI run equals the Python run at every step\\
+    \texttt{mpi/train\_mpi.py} & distributed training, one learner per car process\\
+    \texttt{mpi/check\_train.py} & checks that MPI training equals the original training\\
+    \texttt{mpi/experiments.py} & loss, delay, scaling and malicious car experiments\\
+    \texttt{mpi/compare\_training.py} & scores central and distributed training on 50 roads\\
+    \texttt{mpi/make\_demo\_sections.py} & records the nine demo sections\\
+    \texttt{mpi/two\_laptops/} & scripts and host file for the two-laptop run\\
+    \texttt{ideas/predict/} & message predictor: training, sweep and results (Chapter~\ref{ch:predict})\\
+    \texttt{simulator/} & browser simulator (server, page and drawing code)\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section*{Set-up}
+\begin{lstlisting}
+brew install open-mpi
+python3 -m venv .venv
+.venv/bin/pip install -r demo/requirements.txt mpi4py      # tested with Python 3.9
+\end{lstlisting}
+
+\section*{Running the platoon on MPI}
+\begin{lstlisting}
+# 9 processes: the road and 8 cars (controllers: radar, fixed, ia2c, neurcomm)
+mpirun --oversubscribe -np 9 .venv/bin/python mpi/platoon_mpi.py --controller neurcomm
+
+# messages 0.5 s late, with the radar fallback
+mpirun --oversubscribe -np 9 .venv/bin/python mpi/platoon_mpi.py --controller fixed \
+       --delay 5 --fallback radar
+
+# a lying car with the radar check and gossip
+mpirun --oversubscribe -np 9 .venv/bin/python mpi/platoon_mpi.py --controller fixed \
+       --brake-at 30 --byzantine-car 4 --byzantine-at 25 --attack noise --defense --gossip
+
+# radar + learned prediction for late NeurComm messages
+mpirun --oversubscribe -np 9 .venv/bin/python mpi/platoon_mpi.py --controller neurcomm \
+       --delay 5 --fallback radar_predict --predictor ideas/predict/model/predictor.pt
+\end{lstlisting}
+
+\section*{Checks and experiments}
+\begin{lstlisting}
+.venv/bin/python mpi/check_mpi.py                     # MPI = Python at every step
+.venv/bin/python mpi/check_train.py                   # MPI training = original training
+.venv/bin/python mpi/experiments.py --test-seeds 10   # loss and delay sweeps
+.venv/bin/python mpi/experiments.py --byzantine 10    # malicious car sweep
+.venv/bin/python ideas/predict/sweep.py               # prediction sweep
+\end{lstlisting}
+
+\section*{The demo page}
+\begin{lstlisting}
+.venv/bin/python mpi/make_demo_sections.py
+.venv/bin/python ideas/make_extra_lanes.py
+.venv/bin/python -m simulator.server --port 8767 --open \
+       --sections mpi/demo_sections.json --extra ideas/demo_extra.json
+\end{lstlisting}
+
+\section*{Two laptops}
+\begin{lstlisting}
+# mpi/two_laptops/hosts lists both machines; ranks 0-4 on the first, 5-8 on the second
+bash mpi/two_laptops/run_two_laptops.sh --controller neurcomm --log mpi/logs/two_laptops_nc.jsonl
+\end{lstlisting}

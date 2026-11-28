@@ -1,0 +1,110 @@
+\chapter{Distributed Training}
+\label{ch:training}
+
+Chapters~\ref{ch:mpi} and~\ref{ch:faults} run policies that were already trained in the original,
+central way. A fair question is whether the learning itself can be distributed too. We did this for
+IA2C, where every car already has its own network.
+
+\section{One Learner per Car}
+
+\texttt{mpi/train\_mpi.py} starts the same nine processes, but now every car process has its own
+network, its own optimizer and its own memory of the last 60 steps, and it learns only from what
+it saw itself plus what its neighbours sent it. The road process runs the same routine as the
+original trainer (a training episode, then a test episode) and saves the best model in the
+original file format, so we can score it with the original evaluation code. We tried two versions:
+\begin{itemize}
+  \item \textbf{Each car alone:} the plain distributed version of IA2C.
+  \item \textbf{Neighbours average:} after every update, neighbours exchange their LSTM weights and
+        average them, which is the consensus idea of Zhang et al. \cite{zhang2018}.
+\end{itemize}
+
+\section{Keeping Gradient Clipping Global}
+
+One detail needed real coordination between the processes. The original code limits the size of
+every update with \emph{global} gradient clipping: it computes one norm over the gradients of
+all eight networks together and scales all of them by the same factor. With eight separate
+processes, no single process has all the gradients. If each car clipped only its own gradients,
+the updates would be different from the original ones.
+
+So every car computes the norm of each of its own gradient tensors (10 numbers) and shares them
+with an MPI \texttt{Allgather}. After that, every car has all 80 numbers and computes the same
+total norm and the same scale factor, shown in Equations~(\ref{eq:gnorm}) and~(\ref{eq:gscale}):
+\begin{align}
+  \|g\| &= \sqrt{\sum_{i=1}^{8} \sum_{k} \|g_{i,k}\|^2}, \label{eq:gnorm}\\
+  g_{i,k} &\leftarrow g_{i,k} \cdot \min\!\left(1,\ \frac{c}{\|g\| + 10^{-6}}\right), \label{eq:gscale}
+\end{align}
+where $g_{i,k}$ is the $k$-th gradient tensor of car $i$ and $c = 40$ is the clipping threshold.
+Only 80 numbers are exchanged per update, but without this step distributed training would not
+be the same algorithm.
+
+\section{Checking That Training Is Still the Same}
+
+\texttt{mpi/check\_train.py} gives the MPI trainer the same starting weights and the same random
+numbers as the original trainer (the road hands out the random numbers that decide the actions).
+Over 2{,}400 training steps, the test reward after every episode matched to 6 decimal places, and
+the final weights differ by at most 0.00001. That difference starts at 0.00000003, which is one
+rounding step of a 32-bit float caused by adding numbers in a different order, and grows slowly
+with training. So it is rounding, not a difference in logic.
+
+\section{Results}
+
+Table~\ref{tab:train} compares central training with both distributed versions on six seeds,
+scored on the same 50 test roads as in Chapter~\ref{ch:repro}.
+
+\begin{table}[H]
+  \centering
+  \caption{Central against distributed IA2C training (50 test roads, average reward per step).
+           The fixed controller scores $-72.7$.}
+  \label{tab:train}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lrrrrrrrr@{}}
+    \toprule
+    Training & 12 & 13 & 14 & 15 & 16 & 17 & Median & Beat fixed\\
+    \midrule
+    Central (original) & $-37.2$ & $-94.5$ & $-374.6$ & $-70.1$ & $-431.9$ & $-34.2$ & $-82.3$ & 3/6\\
+    MPI, each car alone & $-387.8$ & $-392.4$ & $-165.5$ & $-392.4$ & $-374.7$ & $-1099.8$ & $-390.1$ & 0/6\\
+    MPI, neighbours average & $-373.5$ & $-387.8$ & $-392.4$ & $-422.3$ & $-1587.3$ & $-393.7$ & $-393.1$ & 0/6\\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{training_curves.png}
+  \caption{Learning curves over six seeds (median, rolling window of 15 episodes). Each car alone
+           follows central training for most of the run; averaging weights with neighbours makes
+           learning clearly worse.}
+  \label{fig:curves}
+\end{figure}
+
+Two things stand out:
+\begin{itemize}
+  \item \textbf{Averaging weights hurt,} and it is expensive: 1.87 GB of weights are sent per
+        60{,}000-step run. Our guess is that cars at different positions in the platoon need
+        different behaviour (our trained IA2C cars each settle on a different setting), and
+        averaging pushes them towards the same one.
+  \item \textbf{Our MPI runs scored worse than the central ones on these seeds}, even though the
+        maths is the same. The next section explains why we think this is mostly luck.
+\end{itemize}
+
+\section{Why Single Runs Are a Lottery}
+\label{sec:chaos}
+
+To find out whether the gap comes from our code or from chance, we gave the MPI trainer exactly
+the same start and the same random numbers as a central run on seed 15. The two runs stayed
+identical for 56 episodes. Then a rounding difference in the 8th decimal place made them drift
+apart, and the final scores ended up at $-70.1$ (central) and $-392.4$ (MPI)
+(Figure~\ref{fig:chaos}). On seed 17, the same experiment ended at exactly the same $-34.2$ for
+both.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_chaos.png}
+  \caption{Same algorithm and same inputs on seed 15. Float rounding alone turns a good controller
+           ($-70.1$) into a bad one ($-392.4$).}
+  \label{fig:chaos}
+\end{figure}
+
+So a single training run behaves a lot like a lottery ticket, which also explains part of why
+the paper is hard to reproduce with only a few seeds. Still, 3 of 6 against 0 of 12 is a big gap,
+and we would want many more seeds before claiming that the two are equal in practice.

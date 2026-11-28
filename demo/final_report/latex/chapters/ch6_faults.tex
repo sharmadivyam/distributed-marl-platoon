@@ -1,0 +1,259 @@
+\chapter{Faults and How the Platoon Handles Them}
+\label{ch:faults}
+
+A real V2V network loses messages, delays them, and contains cars that fail or misbehave. In the
+paper's single-process code none of this can happen. On MPI it can, so we added fault injection
+to the message layer and measured what each fault does to each controller. This chapter covers
+four kinds of faults: lost messages, late messages, a crashed car process and a lying car.
+
+\section{Test Setup and Fallbacks}
+
+Every fault setting was run on 10 test roads (seeds 100000 to 100090) for the fixed controller,
+IA2C and NeurComm. These are a different set of roads from the 50 used in
+Chapter~\ref{ch:repro}, so the absolute scores differ a little (for example, the fixed
+controller scores $-56.6$ here). Faults are drawn from a seeded random generator, so every run can
+be repeated exactly.
+
+When the front car's beacon is missing or old, a car has two options. It can reuse the last value
+it received (\emph{last value}), or it can estimate the front car's speed from its own radar
+(\emph{radar estimate}). If the gap is shrinking, the front car must be slower, so the estimate in
+Equation~(\ref{eq:radar}) only needs the car's own measurements:
+\begin{equation}
+  \hat v_{i-1}(t) = v_i(t) + \frac{h_i(t) - h_i(t-1)}{\Delta t}.
+  \label{eq:radar}
+\end{equation}
+The radar can replace the front car's speed, but not the rest of a neighbour's message. This
+limit matters for NeurComm and comes back in Chapter~\ref{ch:predict}.
+
+\section{A Braking Leader, Without Faults}
+
+Before breaking the network, we tested a situation the controllers never saw in training: at 30 s
+the leader brakes from 15 to 8 m/s within about 5 s and then speeds up again. Table~\ref{tab:brake}
+shows the result on our demo road. All three controllers get through without a crash, but the
+learned ones let the gaps shrink much more. The simple fixed controller kept the largest safety
+margin, while NeurComm came within 3.4 m of the car in front.
+
+\begin{table}[H]
+  \centering
+  \caption{The leader brakes at 30 s (test road 100000, no faults).}
+  \label{tab:brake}
+  \begin{tabular}{@{}lrr@{}}
+    \toprule
+    Controller & Average reward & Smallest gap\\
+    \midrule
+    Fixed    & $-147.7$ & 11.5 m\\
+    IA2C     & $-160.0$ & 6.2 m\\
+    NeurComm & $-191.7$ & 3.4 m\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Lost Messages}
+
+Each V2V message is dropped with a fixed probability. Figure~\ref{fig:drop} shows the result: even
+with half of all messages lost, nothing crashes. With ``last value'' the fixed controller goes from
+$-56.6$ to $-76.1$, IA2C from $-29.0$ to $-31.1$ and NeurComm from $-75.8$ to $-84.8$. With the
+radar estimate all three stay almost unchanged. A lost message is followed 0.1 s later by a fresh
+one, so the damage stays small.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{drop_sweep_10seeds.png}
+  \caption{Message loss on 10 test roads. Left: reuse the last value. Right: radar estimate. No
+           run crashed.}
+  \label{fig:drop}
+\end{figure}
+
+\section{Late Messages}
+
+Here every V2V message arrives a fixed number of steps late. This turned out to be far more
+dangerous than loss (Table~\ref{tab:delay}, Figure~\ref{fig:delay}). With old values, the fixed
+controller crashes on 2 of 10 roads at 0.3 s delay, on 7 of 10 at 0.5 s and on all 10 at 1 s.
+With the radar estimate nobody crashes.
+
+\begin{table}[H]
+  \centering
+  \caption{Message delay on 10 test roads (average reward per step; crashed roads in brackets).}
+  \label{tab:delay}
+  \small
+  \begin{tabular}{@{}lrrrrrr@{}}
+    \toprule
+     & \multicolumn{2}{c}{Fixed} & \multicolumn{2}{c}{IA2C} & \multicolumn{2}{c}{NeurComm}\\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+    Delay & last value & radar & last value & radar & last value & radar\\
+    \midrule
+    0 s   & $-56.6$ & $-56.6$ & $-29.0$ & $-29.0$ & $-75.8$ & $-75.8$\\
+    0.3 s & $-180.5$ (2) & $-60.0$ & $-33.5$ & $-29.4$ & $-98.9$ & $-82.4$\\
+    0.5 s & $-341.8$ (7) & $-60.0$ & $-37.1$ & $-29.4$ & $-112.1$ & $-82.8$\\
+    1.0 s & $-488.4$ (10) & $-60.0$ & $-47.8$ & $-29.4$ & $-199.7$ (1) & $-83.2$\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{delay_sweep_10seeds.png}
+  \caption{Message delay on 10 test roads (log scale). Left: reuse the last value. Right: radar
+           estimate.}
+  \label{fig:delay}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{shot_delay.png}
+  \caption{Messages 0.5 s late, at 19.1 s. The fixed controller has crashed (at 18.7 s); IA2C and
+           NeurComm are still driving.}
+  \label{fig:shotdelay}
+\end{figure}
+
+We took three things from this experiment:
+\begin{itemize}
+  \item \textbf{Late is worse than lost.} An old value looks exactly like a valid value, so the car
+        acts on wrong information without knowing it.
+  \item \textbf{Local sensing is the best fallback.} Trusting the car's own radar instead of an old
+        message removed every crash and kept IA2C at its normal score.
+  \item \textbf{More communication means more fragility.} NeurComm gets 2.6 times worse at 1 s
+        delay, IA2C only 1.65 times, and the radar estimate only partly helps NeurComm ($-83.2$
+        instead of $-75.8$), because no sensor can estimate a neighbour's old hidden state.
+\end{itemize}
+
+\section{A Crashed Car Process}
+
+Standard MPI stops the whole job when one process dies. So we model a crash the way a crash-stop
+fault looks from the outside: the process stays alive but goes completely silent. The road notices
+with a timeout, which works like a simple failure detector \cite{chandra1996}, and from then on
+the crashed car rolls on at its current speed. Its neighbours stop getting messages from it and
+fall back to their last values.
+
+In our demo, car 4 crashes at 25 s and the leader brakes at 30 s. All three platoons collide
+(Table~\ref{tab:crash}, Figure~\ref{fig:shotcrash}), because car 4 cannot brake when the leader
+does. Detecting the failure is not enough; a real car would need its own safe action, such as an
+automatic emergency brake, that does not depend on the controller process.
+
+\begin{table}[H]
+  \centering
+  \caption{Car 4 crashes at 25 s and the leader brakes at 30 s.}
+  \label{tab:crash}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+     & Fixed & IA2C & NeurComm\\
+    \midrule
+    Collision at & 37.0 s & 37.9 s & 37.2 s\\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{shot_crash.png}
+  \caption{Car 4's process has crashed (grey car with a cross). It keeps rolling and cannot
+           brake when the leader does.}
+  \label{fig:shotcrash}
+\end{figure}
+
+We also ran into the classic weakness of timeout-based failure detectors ourselves. On a busy
+laptop with a short timeout, a slow process looks exactly like a crashed one. At the start of some
+runs the IA2C cars were declared dead while they were still loading PyTorch. We fixed this with a
+start-up barrier, so that the clock only starts once every process is ready.
+
+\section{A Car That Lies}
+
+Everything so far is a crash fault: a node stops talking. The harder class of faults in
+distributed systems is the Byzantine fault \cite{lamport1982}, where a node keeps talking but sends
+wrong information. In a platoon this is also a real security problem: a hacked car sending fake
+V2V messages \cite{heijden2019}. The paper does not consider this case at all, so this part of the
+project is our own design.
+
+\subsection{The Attack}
+
+From 25 s on, car 4 keeps driving normally but lies in everything it sends. Either it claims a
+fixed amount more speed than it has (``I am 10 m/s faster than I am''), or it sends random values:
+a random speed, a random observation and, for NeurComm, a random hidden state and a random last
+decision. At 30 s the leader brakes, and the cars around car 4 believe what it says.
+
+\subsection{Defence 1: Check Messages Against Your Own Radar}
+
+A car cannot measure its front car's speed directly, but Equation~(\ref{eq:radar}) gives an
+estimate from its own radar. Each car compares the speed its front car claims with this estimate,
+and if the two differ by more than 2 m/s, it ignores the message and uses the radar estimate
+instead. This is the same estimate as the fallback for late messages, now used as a lie detector.
+
+\subsection{Defence 2: Gossip Around the Liar}
+
+The radar check has a blind spot: only the car \emph{behind} the liar can check it, because the
+radar looks forward. Car 3, in front of car 4, still receives car 4's lies. The normal one-hop path
+from car 5 to car 3 also goes through the liar, which could simply drop a warning about itself.
+So we added gossip:
+\begin{itemize}
+  \item After 3 rejected messages in a row, car 5 marks car 4 as a liar and warns car 3
+        directly over a two-hop link, around the liar. Real V2V radios reach further than one car,
+        so this link is realistic.
+  \item \textbf{Witness rule:} car 3 only believes an accusation against car 4 if it comes from
+        car 5, the one car whose radar can actually check car 4. Otherwise a liar could get honest
+        cars ignored just by accusing them.
+  \item From then on, cars 3 and 5 ignore everything car 4 sends.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{shot_gossip.png}
+  \caption{Radar check and gossip, at 30.9 s. The dashed purple arc is car 5 telling car 3 that
+           car 4 lies; both now ignore car 4 (dashed outlines). The liar was exposed 0.2 s after
+           it started lying.}
+  \label{fig:shotgossip}
+\end{figure}
+
+\subsection{Results}
+
+In every run car 4 lies from 25 s and the leader brakes at 30 s, so even the row ``nothing false''
+is a hard road, because the braking alone costs a lot of reward (Table~\ref{tab:byz},
+Figure~\ref{fig:byz}).
+
+\begin{table}[H]
+  \centering
+  \caption{A lying car on 10 test roads (average reward per step). The last column is the share
+           of lies caught by the radar check.}
+  \label{tab:byz}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    What car 4 sends & Fixed & IA2C & NeurComm & Lies caught\\
+    \midrule
+    nothing false    & $-159.8$ & $-166.1$ & $-207.2$ & 0 false alarms in 30 runs\\
+    $+1.5$ m/s       & $-161.9$ & $-168.1$ & $-212.3$ & 0\% (below the 2 m/s limit)\\
+    $+5$ m/s         & $-172.3$ & $-178.5$ & $-225.5$ & 100\%\\
+    $+10$ m/s        & 10/10 crash & $-221.2$ & $-204.4$ & 100\%\\
+    random values    & 10/10 crash & 3/10 crash & $-204.1$ & 86\%\\
+    \midrule
+    any of these, radar check on & 0 crashes & 0 crashes & 0 crashes & \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{byzantine_10seeds.png}
+  \caption{A lying car on 10 test roads. Left: no defence; the fixed controller crashes on every
+           road with large lies, IA2C on 3 of 10 with random values. Right: with the radar check
+           there are no crashes, and the fixed and IA2C bars are back at their no-liar height.}
+  \label{fig:byz}
+\end{figure}
+
+Over all 180 runs with the radar check on, there was not a single crash and not a single false
+alarm. Gossip mostly matters for NeurComm, because NeurComm's messages also go forward to car 3.
+On our demo road, with car 4 claiming $+10$ m/s, NeurComm scores $-197.8$ with only the radar check
+and $-191.1$ with gossip, which is back at its score without a liar ($-191.7$). For the fixed
+controller and IA2C, the radar check alone was already enough.
+
+\subsection{Limits}
+
+\begin{itemize}
+  \item Lies smaller than the 2 m/s threshold get through, but they also barely hurt. A stricter
+        threshold would catch more lies and raise more false alarms.
+  \item Gossip costs bandwidth: one small message per car per step (the fixed controller goes
+        from 80 to 140 messages per second).
+  \item Car 4 is itself the only witness for car 3, so a liar could falsely accuse car 3. Stopping
+        that needs more witnesses or signed messages.
+  \item NeurComm never crashed from lies, even without a defence, although it suffers the most
+        from late messages. We do not fully understand why yet.
+\end{itemize}

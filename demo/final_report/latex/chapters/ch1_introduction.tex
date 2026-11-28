@@ -1,0 +1,86 @@
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Background and Motivation}
+
+A vehicle platoon is a line of cars driving close together behind a leading vehicle, a bit like a
+road train. If every car keeps a small and steady gap to the car in front, the road can carry more
+traffic and the cars use less fuel. The hard part is keeping those gaps steady. When the leader
+slows down, the car behind sees it a little late and brakes a little harder, the next car brakes
+harder still, and the disturbance grows as it travels down the line until two cars touch. This is
+the reason cooperative adaptive cruise control (CACC) lets cars send their speed to each other over
+a vehicle-to-vehicle (V2V) radio link: a car that is told the front car is slowing down can react
+before its own radar even notices.
+
+Systems like this one, where many controllers share one physical process and each can only talk
+to its neighbours, are a natural fit for multi-agent reinforcement learning (MARL). Every car
+becomes an agent that learns its own controller, and the agents can also learn what to tell each
+other. The paper we picked for this project, ``Multi-agent Reinforcement Learning for Networked
+System Control'' by Chu, Chinchali and Katti (ICLR 2020) \cite{chu2020}, does exactly this. It
+proposes \emph{NeurComm}, where every agent sends its neighbours not only what it observes but
+also its last decision and its internal memory (the hidden state of its neural network), so
+that useful information can travel through the network one hop at a time. The paper tests
+NeurComm on traffic signal control and on a CACC platoon, and reports that it beats several
+other ways of communicating.
+
+When we read the authors' code \cite{deeprlnetwork}, we noticed something that matters a lot
+for a distributed systems project. The paper's setting is decentralized: each agent only sees its
+neighbours. The implementation is not. All agents live inside one Python process, inside one
+neural network object, and when agent 3 ``receives a message'' from agent 4, it simply reads row 4
+of an array that every agent can access. Messages are never late, never lost and never wrong,
+and all agents move in perfect lockstep. That is fine for showing that a learning method works,
+but it leaves out everything that makes real networked systems hard.
+
+\section{Problem Statement}
+
+The question behind this project is simple: \emph{what happens to a learned multi-agent controller
+when the agents really are separate machines that can only exchange messages?} To answer it we
+needed (1) trained controllers from the paper, (2) a version of the system where each agent is a
+separate process that communicates only by message passing, and which still behaves exactly like
+the original when nothing goes wrong, and (3) a way to inject the faults that real networks have
+and to measure what they do to the platoon.
+
+\section{Objectives}
+
+\begin{enumerate}
+  \item Reproduce the paper's CACC catch-up results for IA2C and NeurComm with the authors'
+        code, and understand where they differ.
+  \item Run the platoon as a real distributed system with MPI: one process per car plus one
+        process for the road, with cars that only know their own sensors and what their
+        neighbours send. Prove that it computes exactly the same thing as the original code.
+  \item Distribute the training as well, so that each car learns in its own process.
+  \item Inject faults into the V2V network (message loss, message delay, crashed processes and a
+        malicious car) and design simple, local defences against them.
+  \item Build a visual simulator that shows these runs side by side.
+  \item Add one improvement of our own on top of NeurComm and test whether it helps.
+\end{enumerate}
+
+\section{Contributions}
+
+The main things we built and found are:
+\begin{itemize}
+  \item A message-passing version of the platoon with \texttt{mpi4py}, where each car holds only
+        its own part of the trained network. For all controllers it matches the original code at
+        every one of 600 steps.
+  \item Distributed training in which each car process has its own optimizer. A small MPI
+        \texttt{Allgather} keeps its result equal to the original central trainer, up to float
+        rounding.
+  \item A fault study on 10 test roads: late messages are much more dangerous than lost ones,
+        and using the car's own radar as a fallback removed every crash.
+  \item A malicious (Byzantine) car, a radar based plausibility check, and a gossip warning sent
+        around the liar with a witness rule. Together they gave 0 crashes in 180 runs with a
+        lying car and no false alarms.
+  \item Our own extension to NeurComm: predicting what a late message would say now. It keeps
+        NeurComm close to its fault-free score even with 1 s old messages.
+  \item A browser simulator with nine scenarios, used for the demo.
+\end{itemize}
+
+\section{Organisation of the Report}
+
+Chapter~\ref{ch:lit} reviews the related work. Chapter~\ref{ch:problem} explains the platoon
+task, the controllers we compare, and how the paper's code is built. Chapter~\ref{ch:repro}
+covers our reproduction of the paper. Chapter~\ref{ch:mpi} describes the MPI design and the checks
+that it is still the same algorithm. Chapter~\ref{ch:faults} studies faults and defences, and
+Chapter~\ref{ch:training} distributes the training. Chapter~\ref{ch:predict} presents our own
+extension. Chapters~\ref{ch:conclusion} and~\ref{ch:future} sum up the results and list what we
+would do next. Appendix~\ref{app:run} explains how to run everything.

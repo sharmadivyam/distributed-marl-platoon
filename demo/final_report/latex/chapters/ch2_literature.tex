@@ -1,0 +1,98 @@
+\chapter{Literature Review}
+\label{ch:lit}
+
+Our project sits between two areas that do not usually meet: multi-agent reinforcement learning
+for networked control, and classic distributed systems (message passing, failure detection,
+Byzantine faults). This chapter goes through the work we built on from both sides, and then
+points out the gap that this project tries to fill.
+
+\section{Multi-Agent Reinforcement Learning}
+
+The simplest way to use reinforcement learning with many agents is to let each agent learn on
+its own and treat the others as part of the environment. Tan \cite{tan1993} compared such
+independent learners with agents that share information, and found that sharing helps when it
+is done carefully. The learning algorithm used throughout our project is the advantage
+actor-critic (A2C) from Mnih et al. \cite{mnih2016}: each agent has an \emph{actor} that picks
+actions and a \emph{critic} that estimates how good the current situation is, and the difference
+between what happened and what the critic expected (the advantage) tells the actor which
+actions to make more likely.
+
+Independent learning has a well-known problem: while all agents learn at the same time, the
+environment keeps changing from each agent's point of view. Two ideas from the literature are
+used in the paper's baselines. Lowe et al. \cite{lowe2017} gave each critic access to the
+actions of the other agents, and Foerster et al. \cite{foerster2017fp} added ``fingerprints'' of
+the other agents' current behaviour to each agent's input. Zhang et al. \cite{zhang2018}
+proposed fully decentralized actor-critic for networked agents, where neighbours repeatedly
+average parts of their models (a consensus step) so that the agents agree on one value estimate.
+
+\section{Learning to Communicate}
+
+Instead of fixing what agents share, several papers let the agents learn it. CommNet by
+Sukhbaatar et al. \cite{sukhbaatar2016} passes the average of the other agents' hidden states into
+each agent, and the whole thing is trained end to end with backpropagation. DIAL by Foerster et
+al. \cite{foerster2016dial} lets agents send learned messages during training and makes them
+discrete when the agents are deployed. Both are general ideas from the neural message passing
+family, which Gilmer et al. \cite{gilmer2017} described in a common form for graphs.
+
+NeurComm \cite{chu2020} applies this to networked control. Every agent sends its neighbours
+three things: its current observation, its last policy (the probabilities it gave to each
+action), and its last LSTM hidden state. Each agent encodes these with small separate layers and
+feeds them into its own LSTM. The paper also uses a \emph{spatial discount}: an agent's reward
+weights the rewards of nearby agents more than those of far away agents, which is meant to make
+learning easier in a large network. On the CACC tasks the paper reports that NeurComm does best
+among the communication methods it compares.
+
+Reproducing deep RL results is known to be hard. Henderson et al. \cite{henderson2018} showed
+that the random seed alone can change the result of the same algorithm by more than the
+difference between two algorithms. This matters for us, because Chapter~\ref{ch:repro} runs into
+exactly this problem.
+
+\section{Platoons and Cooperative Adaptive Cruise Control}
+
+The low-level controller in the paper's CACC task is the optimal velocity model (OVM) of Bando et
+al. \cite{bando1995}, a classic car-following model: every car accelerates towards a speed that
+depends on its gap, and towards the speed of the car in front. A platoon is \emph{string stable}
+when a disturbance at the front gets smaller, not bigger, as it travels down the line; Swaroop
+and Hedrick \cite{swaroop1996} gave the formal definition. It is well known that using only the
+car's own radar is often not enough for string stability at short gaps, and that a V2V link to
+the front car fixes this. Ploeg et al. \cite{ploeg2011} built and tested such a CACC system on
+real cars and also looked at what communication delay does to it. This was one of the reasons
+we decided to look closely at delays later in the project.
+
+\section{Message Passing and Distributed Programming}
+
+The Message Passing Interface (MPI) \cite{mpi40} is the standard way to write programs made of
+many processes that share no memory and only talk by sending messages. We use Open MPI
+\cite{openmpi2004} as the implementation and \texttt{mpi4py} \cite{mpi4py2021} to call it from
+Python, since the trained models are in PyTorch. MPI gives point-to-point messages
+(\texttt{send}, \texttt{recv}, and their non-blocking versions) and collective operations like
+\texttt{Allgather}, where every process ends up with a value from every other process.
+
+\section{Faults in Distributed Systems}
+
+A process that simply stops is a \emph{crash} fault. Other processes can only find out by waiting
+for a message that never comes, so in practice they use timeouts. Chandra and Toueg
+\cite{chandra1996} described such failure detectors and their basic trade-off: a short timeout
+finds crashes quickly but can wrongly suspect a process that is only slow. A process that keeps
+running but sends wrong or inconsistent information has a \emph{Byzantine} fault, named after
+the problem of Lamport, Shostak and Pease \cite{lamport1982}. In vehicle networks this is a real
+security concern: a hacked or broken car can send fake speed or position data. Van der Heijden et
+al. \cite{heijden2019} survey misbehaviour detection for such networks. One family of methods
+checks whether what a car claims is physically plausible given what the receiver can sense
+itself, which is the idea our radar check builds on.
+
+\section{Gap in the Existing Work}
+
+Putting this together, we saw the following gap:
+\begin{itemize}
+  \item MARL papers for networked control, including NeurComm, describe decentralized agents
+        but run them inside one process, so communication is always instant and perfect.
+  \item They do not report what happens when messages are late or lost, when an agent's
+        process crashes, or when an agent lies, although these are the normal problems of any
+        real network.
+  \item Distributed systems work on failure detection and Byzantine faults usually does not
+        deal with learned controllers, whose messages (such as an LSTM hidden state) cannot
+        be checked or estimated in an obvious way.
+\end{itemize}
+This project takes one of these learned controllers, runs it as a real message-passing system,
+and studies exactly these faults on it.

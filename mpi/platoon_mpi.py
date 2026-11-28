@@ -59,6 +59,7 @@ DEFAULT_NC_RUNS = os.path.join(REPO, 'demo', 'repro', 'nc_alpha0.9_seed13')
 RUN_DIRS = {'ia2c': 'ia2c_catchup', 'neurcomm': 'ma2c_nc_catchup'}
 FIXED_SETTING = (0.5, 0.5)
 NO_V2V = {'none': (0, 0), 'radar': (0.5, 0)}   # baselines that use no messages at all
+PREDICT = ('predict', 'radar_predict')          # idea 2 fallbacks (ideas/predict)
 
 
 def read_config(run_dir):
@@ -101,7 +102,7 @@ def parse_args():
                    help='with --defense: the car behind a liar warns the car in front of it (2-hop link)')
     p.add_argument('--gossip-after', type=int, default=3,
                    help='rejected messages in a row before a car accuses its front car')
-    p.add_argument('--fallback', choices=['last', 'radar'], default='last',
+    p.add_argument('--fallback', choices=['last', 'radar', 'predict', 'radar_predict'], default='last',
                    help='what a car uses when the front car\'s message is missing')
     p.add_argument('--timeout-ms', type=float, default=50.0,
                    help='how long a car waits for a neighbour\'s message before falling back')
@@ -115,6 +116,12 @@ def parse_args():
     p.add_argument('--runs', default=DEFAULT_RUNS, help='folder with the trained IA2C run')
     p.add_argument('--nc-runs', default=DEFAULT_NC_RUNS, help='folder with the trained NeurComm run')
     p.add_argument('--log', default=None, help='JSON-lines log for the dashboard (written by rank 0)')
+    # ---- idea 2 (ideas/predict): predict late messages instead of reusing them. Off unless
+    # --fallback predict / radar_predict is given; the other fallbacks behave exactly as before.
+    p.add_argument('--predictor', default=None,
+                   help='learned message predictor for NeurComm (ideas/predict/model/predictor.pt); '
+                        'without it only the physics prediction of speed and observation is used')
+    p.add_argument('--lane-label', default=None, help='label of this run on the dashboard')
     return p.parse_args()
 
 
@@ -262,6 +269,14 @@ def car_main(comm, rank, args, config, run_dir):
     else:
         fixed_action = env.a_map.index(NO_V2V.get(args.controller, FIXED_SETTING))
     v2v = V2V(comm, rank, args)
+    predicting = args.fallback in PREDICT
+    learned = None
+    if predicting:
+        sys.path.insert(0, os.path.join(REPO, 'ideas', 'predict'))
+        from predictor import MAX_AGE, MessagePredictor, predict_obs
+        if args.predictor and args.controller == 'neurcomm':
+            learned = MessagePredictor(args.predictor)
+    own_hist = {}         # tick -> my own observation (idea 2: the predictor also sees my past)
     timeout = args.timeout_ms / 1000.0
     comm.gather(MPI.Get_processor_name(), root=ROAD)   # tell the road which machine I run on
     comm.Barrier()       # start together: no car may look "crashed" just because it loaded slowly
@@ -297,7 +312,10 @@ def car_main(comm, rank, args, config, run_dir):
         if args.controller in NO_V2V:
             msg, stale = {'v': v}, False      # no messages; the front car's speed is not used (beta = 0)
         elif i < n - 1:
-            v2v.send(t, rank + 1, TAG_BEACON, {'t': t, 'v': v_claim}, 1, i, i + 1)
+            if predicting:     # idea 2: the beacon also carries my acceleration
+                v2v.send(t, rank + 1, TAG_BEACON, {'t': t, 'v': v_claim, 'u': u}, 2, i, i + 1)
+            else:
+                v2v.send(t, rank + 1, TAG_BEACON, {'t': t, 'v': v_claim}, 1, i, i + 1)
         if args.controller not in NO_V2V:
             msg, stale = v2v.recv(t, ROAD if i == 0 else rank - 1, TAG_BEACON, timeout)
         v_radar = v + (h - h_prev) / env.dt if h_prev is not None else None   # front car's speed from the radar
@@ -320,12 +338,17 @@ def car_main(comm, rank, args, config, run_dir):
             rejected = True                     # never trust a known liar's speed: use the radar
         if not stale and not rejected:
             v_lead = msg['v']
-        elif (args.fallback == 'radar' or rejected) and v_radar is not None:
+        elif (args.fallback in ('radar', 'radar_predict') or rejected) and v_radar is not None:
             v_lead = v_radar
+        elif args.fallback == 'predict' and msg is not None:      # idea 2: speed + accel * age
+            v_lead = max(0.0, msg['v'] + msg.get('u', 0.0) * min(t - msg['t'], MAX_AGE) * env.dt)
         else:
             v_lead = msg['v'] if msg is not None else v
         h_prev = h
         own = local_state(env, v, h, u, v_lead)
+        if predicting:
+            own_hist[t] = own
+            own_hist.pop(t - 12, None)
         claim = own if not lying else (local_state(env, v_claim, h, u, v_lead) if args.attack == 'speed'
                                        else liar_rng.uniform(-2, 2, 5))
 
@@ -340,13 +363,26 @@ def car_main(comm, rank, args, config, run_dir):
                 trusted[j] = msg
             return msg
 
+        def predicted(j, msg, stale):
+            """Idea 2: a late message moved forward to now (physics for the observation, the learned
+            predictor for NeurComm's whole message when it is given)."""
+            if not (predicting and stale) or msg is None or msg['t'] >= t:
+                return msg
+            k = min(t - msg['t'], MAX_AGE)     # never extrapolate further than 1 s
+            if learned is not None:
+                return learned(msg, own, own_hist.get(msg['t'], own), k, j < i)
+            out = dict(msg)
+            out['s'] = predict_obs(env, msg['s'], k, VDIFF)
+            return out
+
         # V2V round 2 (IA2C only): share observations with both neighbours, then act
         if args.controller == 'ia2c':
             for j in neighbours:
                 v2v.send(t, j + 1, TAG_STATE, {'t': t, 's': claim}, 5, i, j)
             parts = [own]
             for j in neighbours:
-                msg = checked(j, v2v.recv(t, j + 1, TAG_STATE, timeout)[0])
+                msg, st = v2v.recv(t, j + 1, TAG_STATE, timeout)
+                msg = predicted(j, checked(j, msg), st)
                 parts.append(msg['s'] if msg is not None else np.zeros(5))
             pi = policy.forward(np.concatenate(parts), done)
             action = int(np.argmax(pi))
@@ -360,7 +396,8 @@ def car_main(comm, rank, args, config, run_dir):
                 v2v.send(t, j + 1, TAG_STATE, out, nc_floats, i, j)
             msgs = []
             for j in neighbours:
-                msg = checked(j, v2v.recv(t, j + 1, TAG_STATE, timeout)[0])
+                msg, st = v2v.recv(t, j + 1, TAG_STATE, timeout)
+                msg = predicted(j, checked(j, msg), st)
                 msgs.append(msg if msg is not None else silent)
             action = nc.act(own, msgs, done)
         else:
@@ -454,7 +491,7 @@ def road_main(comm, args, config):
     if args.log and os.path.dirname(args.log):
         os.makedirs(os.path.dirname(args.log), exist_ok=True)
     log = open(args.log, 'w') if args.log else None
-    label = '%s on MPI: %d car processes + 1 road process' % (LABELS[args.controller], n)
+    label = '%s on MPI: %d car processes + 1 road process' % (args.lane_label or LABELS[args.controller], n)
     faults = []
     if args.drop:
         faults.append('%d%% messages lost' % round(args.drop * 100))
@@ -471,7 +508,8 @@ def road_main(comm, args, config):
     if args.brake_at is not None:
         faults.append('leader brakes at %.0f s' % args.brake_at)
     if args.drop or args.delay or args.kill_car:
-        faults.append('fallback: %s' % ('radar estimate' if args.fallback == 'radar' else 'last value'))
+        faults.append('fallback: %s' % {'radar': 'radar estimate', 'last': 'last value',
+                                         'predict': 'prediction', 'radar_predict': 'radar + prediction'}[args.fallback])
     if len(by_host) > 1:
         faults.insert(0, '%d machines' % len(by_host))
     config_out = {'replay': True, 'seed': args.seed, 'seeds': [args.seed], 'scenario': args.scenario,
@@ -512,7 +550,10 @@ def road_main(comm, args, config):
             comm.send({'t': t, 'stop': False, 'v': float(env.vs_cur[i]), 'h': float(env.hs_cur[i]),
                        'u': float(env.us_cur[i])}, dest=i + 1, tag=TAG_SENSOR)
         if args.controller not in NO_V2V:
-            v2v.send(t, 1, TAG_BEACON, {'t': t, 'v': float(env.v0s[t])}, 1, LEADER_ID, 0)   # leader's beacon
+            if args.fallback in PREDICT:
+                v2v.send(t, 1, TAG_BEACON, {'t': t, 'v': float(env.v0s[t]), 'u': float(leader.u)}, 2, LEADER_ID, 0)
+            else:
+                v2v.send(t, 1, TAG_BEACON, {'t': t, 'v': float(env.v0s[t])}, 1, LEADER_ID, 0)   # leader's beacon
 
         stats = {'a': [0] * n, 'sent': v2v.sent, 'bytes': v2v.bytes, 'dropped': v2v.dropped,
                  'lost': list(v2v.lost), 'stale_cars': [], 'evil': [], 'rej': [], 'acc': []}

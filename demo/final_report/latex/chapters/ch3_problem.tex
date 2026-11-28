@@ -1,0 +1,216 @@
+\chapter{Problem Setup and the Original Implementation}
+\label{ch:problem}
+
+This chapter explains the platoon task we work on, the four controllers we compare all through
+the report, how NeurComm works, and how the paper's code actually runs it. The last part is
+important, because the difference between the paper's implementation and ours is the starting
+point of the whole project.
+
+\section{The Platoon Task}
+
+We use the CACC \emph{catch-up} task from the paper. Eight cars follow a leading vehicle on a
+single lane (Figure~\ref{fig:problem}). Every 0.1 s, each car is controlled by its own agent. The
+goal is to keep a gap of $h^{*} = 20$ m to the car in front at a speed of $v^{*} = 15$ m/s, to
+drive smoothly and to never crash. A gap below 1 m counts as a collision. One episode is 60 s,
+which is 600 control steps. In catch-up, all cars start at 15 m/s with a 20 m gap except car 1,
+which starts 1.5 to 2.5 times too far behind the leader (36 m on the test road we use for most
+demos). The platoon has to close that gap without the cars further back overreacting.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_problem.png}
+  \caption{The CACC catch-up task. Each car is one agent and can only exchange information with
+           the car directly in front of it and the car directly behind it.}
+  \label{fig:problem}
+\end{figure}
+
+\subsection{The Driver Formula}
+
+The agents do not steer the car directly. Every car uses the same optimal velocity model
+\cite{bando1995}, given in Equation~(\ref{eq:ovm}), and the agent only chooses its two gains:
+\begin{equation}
+  u_i = \alpha_i \bigl( V(h_i) - v_i \bigr) + \beta_i \bigl( v_{i-1} - v_i \bigr),
+  \label{eq:ovm}
+\end{equation}
+where $u_i$ is the acceleration of car $i$, $h_i$ its gap, $v_i$ its speed and $v_{i-1}$ the
+speed of the car in front (for car 1, the leader). $V(h)$ is the speed the car ``should'' have
+for its current gap, defined in Equation~(\ref{eq:vh}):
+\begin{equation}
+  V(h) =
+  \begin{cases}
+    0, & h \le h_{st},\\[2pt]
+    \dfrac{v_{max}}{2}\left(1 - \cos\left(\pi\,\dfrac{h - h_{st}}{h_{go} - h_{st}}\right)\right),
+       & h_{st} < h < h_{go},\\[8pt]
+    v_{max}, & h \ge h_{go},
+  \end{cases}
+  \label{eq:vh}
+\end{equation}
+with $h_{st} = 5$ m, $h_{go} = 35$ m and $v_{max} = 30$ m/s. The acceleration is limited to
+$\pm 2.5$ m/s$^2$.
+
+The two terms of Equation~(\ref{eq:ovm}) need different information, and this is what makes the
+problem a networked one. The $\alpha$ term only needs the car's own speed and its radar gap. The
+$\beta$ term needs the speed of the front car, which the car cannot measure directly, so it has
+to arrive in a V2V message. At every step each agent picks one of four settings,
+$(\alpha, \beta) \in \{(0,0),\ (0.5,0),\ (0,0.5),\ (0.5,0.5)\}$.
+
+\subsection{Reward}
+
+At every step each car gets the penalty in Equation~(\ref{eq:reward}):
+\begin{equation}
+  r_i = -\bigl(h_i - h^{*}\bigr)^2 - a\,\bigl(v_i - v^{*}\bigr)^2 - b\,u_i^2 ,
+  \label{eq:reward}
+\end{equation}
+with $a = 1$ and $b = 0.1$. A collision costs $G = 1000$ for every remaining step. During
+training there is an extra penalty when a gap gets below 10 m, to teach the agents to keep
+clear of crashes. When we report a score, it is the sum of all cars' rewards per step, averaged
+over the episode. It is always negative and closer to 0 is better.
+
+\section{The Controllers We Compare}
+
+Table~\ref{tab:controllers} lists the four ways of choosing $(\alpha, \beta)$ that appear in
+every experiment of this report. The first two are fixed rules, the last two are the trained
+policies from the paper.
+
+\begin{table}[H]
+  \centering
+  \caption{The four controllers compared in this report and what each car receives from its
+           neighbours at every step.}
+  \label{tab:controllers}
+  \begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+    \toprule
+    Controller & How it picks $(\alpha,\beta)$ & What neighbours send it\\
+    \midrule
+    Radar only & always $(0.5, 0)$, reacts only to its own gap & nothing\\
+    Fixed      & always $(0.5, 0.5)$, hand-tuned & front car's speed (1 number)\\
+    IA2C       & its own trained neural network & front car's speed, plus each neighbour's
+                 observation (5 numbers)\\
+    NeurComm   & its own part of a trained network that also reads the neighbours' memory &
+                 front car's speed, plus observation, last policy and LSTM hidden state
+                 ($5 + 4 + 64 = 73$ numbers)\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The \emph{radar only} controller is our addition. It uses the same formula with $\beta = 0$, so
+it needs no messages at all. We added it to answer a simple question: does communication matter
+at all in this task? (It does, see Section~\ref{sec:commmatters}.)
+
+\section{How NeurComm Works}
+
+Each agent's observation is five numbers built from its own speed, its gap, its acceleration
+and the front car's speed. In IA2C every agent has its own network: a small fully connected
+layer, an LSTM with 64 hidden units, and an actor head that outputs the probabilities of the
+four settings. The critic also gets the neighbours' actions. IA2C agents share only their
+observations with their neighbours.
+
+NeurComm adds real communication (Figure~\ref{fig:ia2cnc}). Agent $i$ receives from each
+neighbour $j$ its observation $s_j$, its last policy $\pi_j$ and its last LSTM hidden state
+$h_j$. Three separate layers encode the agent's own observation together with the
+neighbours' observations, the neighbours' policies and the neighbours' hidden states. The three
+results go into the agent's own LSTM. Because every hidden state already contains what that
+agent heard from its own neighbours one step earlier, information can travel down the platoon
+one car per step.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{fig_ia2c_vs_neurcomm.png}
+  \caption{IA2C and NeurComm. NeurComm agents also share their last decision and their LSTM
+           hidden state, so information can travel along the platoon hop by hop.}
+  \label{fig:ia2cnc}
+\end{figure}
+
+Training uses A2C with a rollout of 60 steps. For the spatial discount, the return of agent $i$
+is built from the rewards of all agents, weighted by how many hops away they are, as in
+Equation~(\ref{eq:spatial}):
+\begin{equation}
+  \tilde r_i = \sum_{d \ge 0} \gamma_s^{\,d} \sum_{j:\ \mathrm{dist}(i,j) = d} r_j ,
+  \label{eq:spatial}
+\end{equation}
+where $\gamma_s$ is the spatial discount factor. With $\gamma_s = 1$ every agent gets the same
+global reward; with a smaller $\gamma_s$ agents care more about their own neighbourhood.
+
+\section{How the Paper's Code Runs NeurComm}
+\label{sec:papercode}
+
+The paper's results were produced with the authors' TensorFlow code, and the authors later
+released a PyTorch port, which is the version we use \cite{deeprlnetwork}.
+Table~\ref{tab:stack} lists the technology on both sides.
+
+\begin{table}[H]
+  \centering
+  \caption{Technology used by the paper's implementation and by our project.}
+  \label{tab:stack}
+  \begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+    \toprule
+    Part & Paper's implementation & Our implementation\\
+    \midrule
+    Language & Python 3.5 & Python 3.9\\
+    Deep learning & TensorFlow 1.12 \cite{tensorflow2016} for the paper's numbers, later a PyTorch 1.4
+                    port & PyTorch 2.8 \cite{pytorch2019} (based on the authors' port)\\
+    Platoon simulation & the authors' own numpy simulator & the same simulator, physics moved into
+                         one MPI process\\
+    Traffic signal tasks & SUMO \cite{sumo2018} & not used\\
+    Communication & reading rows of a shared array inside one network & real messages between
+                    processes with \texttt{mpi4py} 4.1 on Open MPI 5.0\\
+    Processes & 1 for all agents & 9: one per car plus one for the road\\
+    Training & one optimizer for all agents, in one process & also distributed: one optimizer per
+               car process\\
+    Visualisation & SUMO GUI (traffic tasks only) & our own browser simulator\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+In the code, all eight agents are one PyTorch module. The hidden states of all agents are stored
+as one table with one row per agent. At every step a plain \texttt{for} loop goes over the agents,
+and for agent $i$ it looks up the neighbour list and copies the neighbours' rows out of the
+shared tables:
+\begin{lstlisting}
+js   = np.where(self.neighbor_mask[i])[0]   # my neighbours, e.g. [2, 4]
+m_i  = torch.index_select(h, 0, js)          # copy their hidden-state rows
+p_i  = torch.index_select(p, 0, js)          # copy their last policies
+nx_i = torch.index_select(x, 0, js)          # copy their observations
+\end{lstlisting}
+That \texttt{index\_select} is the whole communication. The \emph{rule} is decentralized,
+because agent 3 only reads the rows of agents 2 and 4. The \emph{machinery} is centralized: one
+process, one memory, one loop and one clock. So in the paper a message is always there, always on
+time and always correct, and no single agent can fail on its own. In short, the paper's experiments
+are a simulation in one process. They are not distributed, and they do not run in real time.
+
+Figure~\ref{fig:paperours} shows the difference between the two designs. In our version each car
+process holds only its own part of the network, and to get the hidden state of car 2, car 3 has
+to receive it as a real message.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+      font=\small,
+      row/.style={draw, minimum width=2.2cm, minimum height=0.5cm, inner sep=1pt},
+      proc/.style={draw, rounded corners=2pt, fill=blue!12, minimum width=1.15cm,
+                   minimum height=0.85cm, align=center, font=\scriptsize},
+      msg/.style={{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, thick, orange!80!black},
+      road/.style={draw, rounded corners=2pt, fill=gray!15, minimum width=6.2cm,
+                   minimum height=0.65cm, font=\scriptsize}]
+    % left: the paper
+    \node[font=\bfseries] at (1.1,4.4) {Paper: one process};
+    \foreach \k in {1,...,8} { \node[row] (r\k) at (1.1, 3.75-0.5*\k) {$h$ of car \k}; }
+    \node[draw, dashed, rounded corners, fit=(r1)(r8), inner sep=6pt] (box) {};
+    \draw[-{Stealth[length=2mm]}, thick, orange!80!black] (r2.east) to[out=0,in=0,looseness=1.6] (r3.east);
+    \draw[-{Stealth[length=2mm]}, thick, orange!80!black] (r4.east) to[out=0,in=0,looseness=1.6] (r3.east);
+    \node[font=\scriptsize, text=orange!60!black, align=left, anchor=west] at ($(r3.east)+(0.75,0)$) {car 3 reads\\rows 2 and 4};
+    \node[font=\scriptsize, align=center, below=3pt of box] {shared memory,\\ one loop, one clock};
+    % right: ours, cars 1-4 on top, 8-5 below so that car 5 sits under car 4
+    \node[font=\bfseries] at (8.6,4.4) {Ours: 9 MPI processes};
+    \node[road] (rd) at (8.6,3.55) {rank 0: the road (physics and leader)};
+    \foreach \k in {1,...,4} { \node[proc] (c\k) at (6.05+1.7*\k-1.7, 2.0) {rank \k\\car \k}; }
+    \foreach \k/\x in {8/0,7/1,6/2,5/3} { \node[proc] (c\k) at (6.05+1.7*\x, 0.35) {rank \k\\car \k}; }
+    \foreach \a/\b in {1/2,2/3,3/4,8/7,7/6,6/5} { \draw[msg] (c\a) -- (c\b); }
+    \draw[msg] (c4) -- (c5);
+    \foreach \k in {1,...,4} { \draw[gray, dashed] (rd.south) -- (c\k.north); }
+    \node[font=\scriptsize, align=center] at (8.6,-0.75) {no shared memory: neighbours exchange real\\ messages (orange); sensors and commands go to the road (grey)};
+  \end{tikzpicture}
+  \caption{Left: in the paper's code a ``message'' is a row of a shared table that another agent
+           reads. Right: in our version every car is a separate process and the same information
+           has to be sent as a message. The road also talks to cars 5 to 8 (not drawn).}
+  \label{fig:paperours}
+\end{figure}

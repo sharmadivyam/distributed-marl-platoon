@@ -1,0 +1,25 @@
+\chapter{Scope for Future Work}
+\label{ch:future}
+
+\begin{itemize}
+  \item \textbf{Send only when something changed.} Most NeurComm messages are very similar to the
+        previous one. A car could send a new message only when its values change by more than a
+        threshold, plus a regular heartbeat so that silence can still be told apart from a crash.
+        Together with the prediction from Chapter~\ref{ch:predict}, this could cut NeurComm's
+        bandwidth a lot.
+  \item \textbf{Training with bad messages.} We made an early attempt at fine-tuning NeurComm while
+        randomly delaying and dropping its messages during training. It scored much better under
+        late and lost messages, but it crashed when the leader braked hard, a situation that never
+        appears in training. Adding random hard braking to the training roads is the obvious next
+        step.
+  \item \textbf{More stable training.} Our NeurComm runs were dominated by training instability.
+        A more stable training method, such as clipped policy updates, and many more seeds would
+        give a fairer comparison with the paper.
+  \item \textbf{A stronger defence against lying cars.} More than one witness, or signed messages,
+        so that a lying car cannot get an honest neighbour ignored by accusing it.
+  \item \textbf{Asynchronous steps.} Let every car run on its own clock instead of a shared 0.1 s
+        lockstep, which is closer to real cars and would show the effect of clock drift.
+  \item \textbf{Real hardware.} Run each car process on its own small computer (for example a
+        Raspberry Pi) over a real wireless network, so that delay and loss come from the network
+        itself instead of from our fault injection.
+\end{itemize}
