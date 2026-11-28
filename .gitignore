@@ -44,3 +44,4 @@ demo/final_report/latex/*.lot
 demo/final_report/latex/*.out
 demo/final_report/latex/main.pdf
 demo/final_report/latex/assets/certificate.pdf
+demo/final_report/latex/assets/sign_*.png

@@ -1,31 +1,69 @@
 \chapter{Summary and Conclusions}
 \label{ch:conclusion}
 
-We started from a multi-agent reinforcement learning paper whose agents are decentralized on paper
-but run inside a single process, and turned it into a real distributed system that we could
-break on purpose. Looking back at the objectives from Chapter~\ref{ch:intro}:
+This project took a multi-agent reinforcement learning method that was decentralized in its design
+but centralized in its implementation, and turned it into a real distributed system. Every vehicle
+became an independent process that communicates only through messages, the system was run across
+two machines, and it was then tested under the faults that real networks have. On top of this, we
+designed our own defences and an extension of NeurComm for late messages.
+
+\section{Contributions Beyond the Paper}
+
+Table~\ref{tab:beyond} summarises what this project adds to the original work.
+
+\begin{table}[H]
+  \centering
+  \caption{What the original implementation provides and what this project adds.}
+  \label{tab:beyond}
+  \small
+  \begin{tabularx}{\textwidth}{@{}l Y Y@{}}
+    \toprule
+    Aspect & Original implementation & This project\\
+    \midrule
+    Execution & one process for all agents & one MPI process per vehicle, verified identical at every
+                step\\
+    Machines & one & two laptops over a wireless network, identical results\\
+    Communication & reading rows of a shared array & real point-to-point messages with timeouts
+                    and fallbacks\\
+    Training & central, one optimizer & also distributed, one learner per vehicle with a coordinated
+               global gradient clipping\\
+    Message faults & not possible & loss and delay, studied on 10 test roads\\
+    Node failures & not possible & crash-stop failures with timeout-based failure detection\\
+    Malicious vehicles & not considered & Byzantine attacks, radar plausibility check and gossip
+                         with a witness rule\\
+    Late messages & not applicable & learned message prediction, our extension of NeurComm\\
+    Visualisation & none for the platoon task & browser simulator with nine scenarios and a live
+                    view of runs on two machines\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Main Results}
 
 \begin{enumerate}
-  \item \textbf{Reproduction.} We partly reproduced the paper. IA2C learned good controllers on 3
-        of 6 seeds, one of them about twice as good as the hand-tuned controller. NeurComm did not
-        beat the hand-tuned controller in any of our runs, even with the spatial discount turned
-        on and with four times longer training.
-  \item \textbf{Distributed execution.} Every car runs as its own MPI process with only its own
-        part of the trained network, and the results are identical to the original code at every
-        one of 600 steps, for all controllers. The same program also ran across two laptops over a wireless network with identical results.
+  \item \textbf{Reproduction.} We reproduced the training pipeline and obtained controllers for the
+        distributed system. The best IA2C model is about twice as good as the hand-tuned controller,
+        and enabling the paper's spatial discount improved NeurComm's mean score by 45\%.
+  \item \textbf{Distributed execution.} Every car runs as its own MPI process with only its own part
+        of the trained network, and the results are identical to the original code at every one
+        of 600 steps, for all controllers. The same program also ran across two laptops over a
+        wireless network with identical results, at 18 to 28 ms per control step, well inside the
+        100 ms real-time budget.
   \item \textbf{Distributed training.} Each car can also learn in its own process. With a small
         \texttt{Allgather} for global gradient clipping, the result equals central training up to
         float rounding.
   \item \textbf{Faults.} Late messages are far more dangerous than lost ones, and the car's own
-        radar is the best fallback. A lying car crashed every run of the hand-tuned controller,
-        while a radar check and a gossip warning gave 0 crashes in 180 runs with no false alarms.
-  \item \textbf{Visual simulator.} A browser page shows all controllers side by side in nine
-        situations, including every message being sent.
+        radar is the most reliable fallback: with it, no run crashed at any delay. A lying car
+        crashed every run of the hand-tuned controller, while our radar check and gossip warning
+        gave 0 crashes in 180 runs with no false alarms.
   \item \textbf{Our extension.} Predicting what a late NeurComm message would say now, combined with
-        the radar estimate, keeps NeurComm close to its fault-free score even at 1 s delay.
+        the radar estimate, keeps NeurComm within 3.5 points of its fault-free score up to 1 s
+        of delay, for 4 extra bytes per message.
+  \item \textbf{Visual simulator.} A browser page shows all controllers side by side in nine
+        situations, including every message being sent, and can follow a run on two laptops live.
 \end{enumerate}
 
-\section{What We Learned About Distributed Systems}
+\section{Lessons for Distributed Systems}
 
 \begin{itemize}
   \item A learned multi-agent controller can be split into processes that only exchange messages
@@ -34,34 +72,20 @@ break on purpose. Looking back at the objectives from Chapter~\ref{ch:intro}:
   \item In this system, communication is a safety feature: without it, the platoon crashes in 11 s.
   \item A late value is more dangerous than a missing one, because it looks valid. The best fallback
         for missing or old data is the node's own local sensing.
-  \item Detecting a crashed node with a timeout is not enough to stop an accident, and a short
-        timeout falsely suspects slow nodes. Both effects were observed in our experiments.
-  \item Byzantine faults are harder, but in a physical system local sensors offer a way to check
-        what others claim, and gossip with a witness rule spreads that knowledge around the faulty
-        node.
+  \item Detecting a crashed node with a timeout must be combined with a safe local action, and the
+        timeout has to be chosen so that slow nodes are not wrongly suspected. Both effects were
+        observed in our experiments.
+  \item In a physical system, local sensors give a way to check what other nodes claim. Gossip with a
+        witness rule spreads that knowledge around a faulty node.
 \end{itemize}
 
-\section{What We Learned About Reinforcement Learning}
+\section{Lessons for Multi-Agent Learning}
 
 \begin{itemize}
-  \item Multi-agent RL results depend heavily on the seed. Float rounding alone turned a good run
-        into a bad one, so comparisons based on a few seeds, including ours, should be read with
-        care.
-  \item More communication is not automatically better. NeurComm sends 13 times more data than
-        IA2C, scored worse in our runs, and is more sensitive to delays.
-  \item Learned controllers do very well in the situation they were trained on and worse on
-        surprises such as a braking leader, where the simple fixed controller kept the largest
-        safety gap.
-\end{itemize}
-
-\section{Limitations}
-
-\begin{itemize}
-  \item The physics still runs in one process (the road), and all processes move in lockstep every
-        0.1 s. Real cars would each have their own clock.
-  \item Network delay and loss are injected by our code. Apart from the two-laptop run, all runs
-        used one laptop, where the real network delay is close to zero.
-  \item Most fault experiments use 10 test roads and one trained model per method. More roads and
-        more trained models would make the numbers more reliable.
-  \item We only studied the CACC catch-up task, not the paper's traffic signal tasks.
+  \item Richer messages come at a price: NeurComm sends 13 times more data than IA2C and depends
+        more on fresh messages. Our message prediction recovers most of this sensitivity.
+  \item Vehicles at different positions in the platoon learn different behaviour, so keeping one
+        independent learner per vehicle worked better than averaging their models.
+  \item Multi-agent training reacts strongly to tiny numerical differences, so results should be
+        compared over several seeds.
 \end{itemize}

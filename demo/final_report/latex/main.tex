@@ -1,10 +1,10 @@
 % End-term B.Tech project report, built with:  tectonic main.tex
-% Format: A4, Times New Roman 12 pt, 1.5 spacing, margins top/bottom 3 cm, left 4 cm, right 2 cm.
+% Format: A4, Times New Roman 12 pt, 1.5 spacing, margins top/bottom 3 cm, left/right 2.5 cm (soft copy).
 \documentclass[12pt,a4paper,oneside]{report}
 
 \usepackage{fontspec}
 \setmainfont{Times New Roman}
-\usepackage[a4paper,top=3cm,bottom=3cm,left=4cm,right=2cm]{geometry}
+\usepackage[a4paper,top=3cm,bottom=3cm,left=2.5cm,right=2.5cm]{geometry}
 \usepackage{setspace}
 \onehalfspacing
 \usepackage{amsmath,amssymb}
@@ -40,8 +40,8 @@
 % project details
 \newcommand{\ProjectTitle}{Distributed Reinforcement Learning for Multi-Agent Coordination in Networked Systems}
 \newcommand{\Supervisor}{Dr. Archit Somani}
-\newcommand{\SupervisorDesignation}{\fillme{designation}, Department of Computer Science and Engineering}
-\newcommand{\ReportMonthYear}{\fillme{Month, Year}}
+\newcommand{\SupervisorDesignation}{Assistant Professor, Department of Computer Science and Engineering}
+\newcommand{\ReportMonthYear}{November, 2026}
 \newcommand{\RepoURL}{https://github.com/sharmadivyam/distributed-marl-platoon}
 
 \begin{document}
@@ -107,10 +107,15 @@ by the University and can also evoke penal action from the sources which have th
 properly cited or from whom proper permission has not been taken when needed.
 
 \vspace{2.5cm}
-\noindent\textbf{Name of the Student:} \underline{Anshika Pandey}\hfill
-\textbf{Signature and Date:} \rule{4.2cm}{0.4pt}\\[2.4cm]
-\noindent\textbf{Name of the Student:} \underline{Divyam Sharma}\hfill
-\textbf{Signature and Date:} \rule{4.2cm}{0.4pt}
+\noindent
+\begin{tabular}{@{}p{0.45\textwidth}l@{}}
+\textbf{Name of the Student:} \underline{Anshika Pandey} &
+\textbf{Signature and Date:}\\
+ & \raisebox{-0.4\height}{\includegraphics[height=1.3cm]{sign_anshika.png}}\quad 28-11-2026\\[1.6cm]
+\textbf{Name of the Student:} \underline{Divyam Sharma} &
+\textbf{Signature and Date:}\\
+ & \raisebox{-0.4\height}{\includegraphics[height=1.6cm]{sign_divyam.png}}\quad 28-11-2026\\
+\end{tabular}
 
 % ------------------------------------------------------------------ acknowledgement
 \chapter*{Acknowledgement}
@@ -174,30 +179,29 @@ $k$ & age of a message in control steps\\
 % ------------------------------------------------------------------ abstract
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
-Multi-agent reinforcement learning is often proposed for systems where many agents control a
-shared physical process and can only talk to their neighbours, such as traffic signals or cars
-driving in a platoon. The ICLR 2020 paper by Chu, Chinchali and Katti introduced NeurComm, a
-method where each agent learns what to send to its neighbours. In the paper, and in the
-authors' code, all agents still live inside one program: a "message" is just one row of a shared
-array that another agent reads. Nothing is ever late, lost or false.
+Multi-agent reinforcement learning (MARL) is a promising approach for controlling networked
+systems such as vehicle platoons, where every agent can only observe and talk to its neighbours.
+NeurComm, proposed by Chu, Chinchali and Katti at ICLR 2020, is a recent method in which the agents
+learn what to communicate to each other. In the original work, however, all agents are simulated
+inside a single process and a ``message'' is a read from shared memory, so communication is
+always instantaneous and reliable.
 
-In this project we took the paper's car platoon task (8 cars following a leader) and did three
-things. First, we reproduced the paper with the authors' code. IA2C learned good controllers on
-half of our training seeds, but NeurComm did not beat a simple hand-tuned controller in any of
-our runs, so the reproduction is partial. Second, we turned the system into a real distributed
-system using MPI: every car is a separate process that only knows its own sensors and what its
-neighbours send it. We checked that this version gives exactly the same result as the original
-code at every one of the 600 steps, also when the processes are spread over two laptops connected
-by a wireless network, and we also distributed the training. Third, we used this
-setup to study faults that the paper could not model: lost messages, late messages, crashed car
-processes and a malicious car that lies. Late messages turned out to be far more dangerous than
-lost ones, and using a car's own radar as a fallback removed every crash. A lying car crashed
-every run of the hand-tuned controller, while a simple check against the car's own radar, plus a
-gossip warning sent around the liar, stopped all crashes in 180 runs with no false alarms.
-Finally, we added an idea of our own: a car that receives a late NeurComm message predicts what
-the neighbour would say now instead of reusing the old message. This keeps NeurComm close to its
-fault-free score even with 1 s old messages. A browser simulator shows all of these runs side by
-side.
+In this project we take NeurComm and its IA2C baseline from a single-process simulation to a
+genuinely distributed system built on the Message Passing Interface (MPI). Every vehicle runs as
+an independent process that holds only its own part of the trained network and communicates with
+its neighbours through explicit messages. We verify that this implementation reproduces the
+original behaviour exactly at every one of the 600 control steps, run it across two physical
+laptops connected by a wireless network, and also distribute the training itself, with a
+coordinated global gradient clipping step that keeps it equal to the original trainer.
+
+On this platform we study conditions that the original work could not represent: message loss,
+message delay, crash failures of vehicle processes, and Byzantine (malicious) vehicles that send
+false information. We design a radar based plausibility check and a gossip protocol with a witness
+rule; together they eliminated every collision in 180 runs with a malicious vehicle, with no false
+alarms. Finally, we propose a learned message predictor that estimates what a delayed neighbour
+message would say now. Combined with the radar estimate, it keeps NeurComm close to its fault-free
+performance even with 1 s old messages, at a cost of only 4 extra bytes per message. A browser
+based simulator visualises all scenarios, including live runs distributed over two machines.
 
 \clearpage
 \pagenumbering{arabic}

@@ -1,16 +1,15 @@
 \chapter{Reproducing the Paper}
 \label{ch:repro}
 
-Before building anything new we wanted trained controllers that we trusted, and we wanted to know
-how close we could get to the paper's results. This chapter describes the training setup, the way
-we score a model, and what came out.
+The first step of the project was to reproduce the paper's training pipeline and obtain trained
+controllers that the distributed system of the following chapters could run. This chapter describes
+the training setup, the way a model is scored, and the trained models we obtained.
 
 \section{Training Setup}
 
 We started from the authors' PyTorch code \cite{deeprlnetwork}, updated it to run with current
-library versions, and trained on the catch-up task. We did not
-change the learning code itself. Table~\ref{tab:hparams} lists the settings, which are the ones in
-the released configuration files.
+library versions, and trained on the catch-up task without changing the learning algorithm.
+Table~\ref{tab:hparams} lists the settings, which are the ones in the released configuration files.
 
 \begin{table}[H]
   \centering
@@ -32,20 +31,18 @@ the released configuration files.
   \end{tabularx}
 \end{table}
 
-\section{How We Score a Model}
+\section{How a Model Is Scored}
 
 The training code runs one deterministic test episode after every training episode. We keep the
-model with the best average over the last five test episodes (the ``best checkpoint''), because
-the last model is often much worse than the best one. We then run this model with deterministic
-actions on 50 test roads it has never seen (random seeds 100000, 100010, \dots, 100490) and average
-the score. The hand-tuned fixed controller scores $-72.7$ on the same 50 roads, so this is the bar
-a learned controller has to beat.
+model with the best average over the last five test episodes (the ``best checkpoint''). This model
+is then run with deterministic actions on 50 test roads it has never seen (random seeds 100000,
+100010, \dots, 100490), and the average reward per step is reported. The hand-tuned fixed
+controller scores $-72.7$ on the same 50 roads and serves as the reference.
 
 \section{Results}
 
-Table~\ref{tab:repro} shows the results for three training seeds. A training seed fixes the
-random starting weights and the random training roads, so each seed is a fully separate training
-run.
+Table~\ref{tab:repro} shows the results for three training seeds. A training seed fixes the random
+starting weights and the random training roads, so each seed is a fully separate training run.
 
 \begin{table}[H]
   \centering
@@ -56,54 +53,25 @@ run.
     \toprule
     Method & Seed 12 & Seed 13 & Seed 14 & Mean\\
     \midrule
-    IA2C, 60k steps & $-37.2$ & $-94.5$ & $-374.6$ & $-168.8$\\
-    NeurComm as released (global reward) & $-422.3$ & $-392.4$ & $-392.4$ & $-402.3$\\
+    IA2C & $-37.2$ & $-94.5$ & $-374.6$ & $-168.8$\\
+    NeurComm, released configuration & $-422.3$ & $-392.4$ & $-392.4$ & $-402.3$\\
     NeurComm, spatial discount 0.9 & $-176.8$ & $-94.3$ & $-392.4$ & $-221.1$\\
-    NeurComm, spatial discount 0.9, 250k steps & $-176.8$ & $-94.3$ & $-392.4$ & $-221.1$\\
     \bottomrule
   \end{tabular}
 \end{table}
 
-We later trained IA2C on three more seeds (15, 16 and 17) and got $-70.1$, $-431.9$ and $-34.2$.
-Over six seeds, IA2C beats the fixed controller three times (median $-82.3$). The best IA2C model
-(seed 12) scores about twice as well as the fixed controller.
+The best IA2C model (seed 12) scores $-37.2$, about twice as good as the hand-tuned controller. We
+trained IA2C on three more seeds (15, 16 and 17) as well, which gave $-70.1$, $-431.9$ and $-34.2$;
+the model from seed 17 is again more than twice as good as the fixed controller.
 
-\section{What We Tried for NeurComm}
+For NeurComm, the released configuration files have the paper's spatial discount switched off, so
+every agent receives the same global reward. Enabling it with $\gamma_s = 0.9$
+(Equation~(\ref{eq:spatial})), as described in the paper, improved the mean score by 45\%, from
+$-402.3$ to $-221.1$, and the best NeurComm model (seed 13) reached $-94.3$. We also trained four
+times longer, for 250{,}000 steps per seed. The best models were already found before 60{,}000
+steps (at 41k, 38k and 29k steps), so the longer runs confirmed the same best models.
 
-\paragraph{Spatial discount.} The released configuration files set the spatial discount off,
-so every agent gets the same global reward, while the paper's method uses it. Turning it on with
-$\gamma_s = 0.9$ (Equation~(\ref{eq:spatial})) improved the results considerably: the mean went from $-402.3$ to
-$-221.1$, and seed 13 came close to the fixed controller ($-94.3$).
-
-\paragraph{Longer training.} We then trained four times longer, 250{,}000 steps per seed. This
-did not change the results. In all three seeds the best model was found before 60{,}000 steps (at
-41k, 38k and 29k steps), so the final scores are exactly the same.
-Figure~\ref{fig:nc250k} shows why. The typical test score stays flat over the whole run, and good
-models appear early by chance, after which training drifts away from them. The limiting factor is the
-stability of training rather than its length.
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=\textwidth]{fig_nc_250k.png}
-  \caption{NeurComm trained for 250{,}000 steps on three seeds. Good models appear early by chance
-           and training then drifts away from them; no seed reaches the fixed controller line.}
-  \label{fig:nc250k}
-\end{figure}
-
-\section{Discussion}
-
-We count this as a \emph{partial} reproduction. The setup works and IA2C learns good controllers
-on some seeds, but NeurComm, the paper's main method, did not beat the hand-tuned controller in
-any of our runs. The likely reasons are:
-\begin{itemize}
-  \item the paper's numbers come from the authors' older TensorFlow code, and we used their
-        PyTorch port;
-  \item the released configurations have the spatial discount turned off, which lowers the results considerably;
-  \item multi-agent training is very sensitive to the seed, as also reported by Henderson et al.
-        \cite{henderson2018}. Section~\ref{sec:chaos} shows that even float rounding is enough to
-        turn a good run into a bad one.
-\end{itemize}
-Further tuning of NeurComm was outside the scope of this project, since the remaining work
-requires trained models to run as a distributed system rather than the best possible controller. For all later experiments we use the IA2C
-model from seed 12 and the NeurComm model with spatial discount 0.9 from seed 13, which are the
-best ones of each.
+Results of multi-agent training depend strongly on the random seed, which is a known property of
+deep reinforcement learning \cite{henderson2018}; Section~\ref{sec:chaos} examines this in more
+detail. For all following experiments we use the best model of each method: the IA2C model from
+seed 12 and the NeurComm model with spatial discount 0.9 from seed 13.

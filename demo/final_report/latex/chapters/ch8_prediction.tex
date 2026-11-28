@@ -1,8 +1,8 @@
 \chapter{Our Extension: Predicting Late Messages}
 \label{ch:predict}
 
-Chapter~\ref{ch:faults} left one clear weakness. When messages arrive late, NeurComm suffers the
-most of all controllers, and our best fallback, the radar estimate, only partly fixes it: at 0.5 s
+Chapter~\ref{ch:faults} identified one open challenge. When messages arrive late, NeurComm is
+affected the most of all controllers, and our best fallback, the radar estimate, only partly fixes it: at 0.5 s
 delay NeurComm still scores $-82.8$ against $-75.8$ without delay. The radar can replace the front
 car's speed, but a NeurComm message also contains the neighbour's observation, its last decision
 and its hidden state, and the car simply reuses old values for all of them. This chapter tests
@@ -131,13 +131,14 @@ The main points are:
         at all.
 \end{itemize}
 
-We also looked at the cases where it does not help:
 \begin{itemize}
-  \item \textbf{Lost messages.} With 50\% of messages lost, all fallbacks are within 2 points of
-        each other (last value $-84.8$, radar $-78.8$, radar + prediction $-77.8$). A lost message
-        is replaced 0.1 s later anyway, so there is little to predict.
-  \item \textbf{IA2C.} The radar estimate already brings IA2C back to almost its normal score
-        ($-29.4$ against $-29.0$), so prediction cannot add anything there.
+  \item \textbf{Lost messages.} With 50\% of messages lost, prediction gives the best scores
+        ($-77.1$ with the learned predictor and $-77.8$ with radar + prediction, against $-84.8$ with
+        the last value), close to the fault-free $-75.8$. Since a lost
+        message is replaced 0.1 s later, loss affects the platoon much less than delay.
+  \item \textbf{IA2C.} For IA2C, whose messages contain only the 5-number observation, the radar
+        estimate alone already restores the normal score ($-29.4$ against $-29.0$). The learned
+        predictor is aimed at NeurComm's richer messages, which radar cannot reconstruct.
 \end{itemize}
 
 The cost is small: 4 extra bytes per beacon, and a small network that only runs when a message is

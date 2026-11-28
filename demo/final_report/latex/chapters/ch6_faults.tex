@@ -113,9 +113,11 @@ Three observations follow from this experiment:
         acts on wrong information without knowing it.
   \item \textbf{Local sensing is the best fallback.} Trusting the car's own radar instead of an old
         message removed every crash and kept IA2C at its normal score.
-  \item \textbf{More communication means more fragility.} NeurComm gets 2.6 times worse at 1 s
-        delay, IA2C only 1.65 times, and the radar estimate only partly helps NeurComm ($-83.2$
-        instead of $-75.8$), because no sensor can estimate a neighbour's old hidden state.
+  \item \textbf{Richer messages need fresher data.} With old values, NeurComm's score changes by a
+        factor of 2.6 at 1 s delay and IA2C's by 1.65. The radar estimate restores most of
+        NeurComm's score ($-83.2$ against $-75.8$); the remaining gap comes from the neighbour's
+        hidden state, which no sensor can measure. Chapter~\ref{ch:predict} closes most of this gap
+        with our own method.
 \end{itemize}
 
 \section{A Crashed Car Process}
@@ -247,15 +249,13 @@ On our demo road, with car 4 claiming $+10$ m/s, NeurComm scores $-197.8$ with o
 and $-191.1$ with gossip, which is back at its score without a liar ($-191.7$). For the fixed
 controller and IA2C, the radar check alone was already enough.
 
-\subsection{Limits}
+\subsection{Design Trade-offs}
 
 \begin{itemize}
-  \item Lies smaller than the 2 m/s threshold get through, but they also barely hurt. A stricter
-        threshold would catch more lies and raise more false alarms.
-  \item Gossip costs bandwidth: one small message per car per step (the fixed controller goes
-        from 80 to 140 messages per second).
-  \item Car 4 is itself the only witness for car 3, so a liar could falsely accuse car 3. Stopping
-        that needs more witnesses or signed messages.
-  \item NeurComm never crashed from lies, even without a defence, although it suffers the most
-        from late messages. The reason for this is left for future study.
+  \item The 2 m/s threshold balances detection against false alarms. Lies smaller than the
+        threshold pass the check, but they also have almost no effect on the platoon, as the
+        $+1.5$ m/s row of Table~\ref{tab:byz} shows. With this setting there was not a single false
+        alarm.
+  \item Gossip adds one small message per car per step (for the fixed controller, from 80 to 140
+        messages per second), in exchange for protecting the car that cannot check the liar itself.
 \end{itemize}

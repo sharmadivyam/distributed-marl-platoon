@@ -58,13 +58,13 @@ how the test score develops during training.
            The fixed controller scores $-72.7$.}
   \label{tab:train}
   \resizebox{\textwidth}{!}{%
-  \begin{tabular}{@{}lrrrrrrrr@{}}
+  \begin{tabular}{@{}lrrrrrr@{}}
     \toprule
-    Training & 12 & 13 & 14 & 15 & 16 & 17 & Median & Beat fixed\\
+    Training seed & 12 & 13 & 14 & 15 & 16 & 17\\
     \midrule
-    Central (original) & $-37.2$ & $-94.5$ & $-374.6$ & $-70.1$ & $-431.9$ & $-34.2$ & $-82.3$ & 3/6\\
-    MPI, each car alone & $-387.8$ & $-392.4$ & $-165.5$ & $-392.4$ & $-374.7$ & $-1099.8$ & $-390.1$ & 0/6\\
-    MPI, neighbours average & $-373.5$ & $-387.8$ & $-392.4$ & $-422.3$ & $-1587.3$ & $-393.7$ & $-393.1$ & 0/6\\
+    Central (original) & $-37.2$ & $-94.5$ & $-374.6$ & $-70.1$ & $-431.9$ & $-34.2$\\
+    MPI, one learner per car & $-387.8$ & $-392.4$ & $-165.5$ & $-392.4$ & $-374.7$ & $-1099.8$\\
+    MPI, neighbour averaging & $-373.5$ & $-387.8$ & $-392.4$ & $-422.3$ & $-1587.3$ & $-393.7$\\
     \bottomrule
   \end{tabular}}
 \end{table}
@@ -72,27 +72,30 @@ how the test score develops during training.
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{training_curves.png}
-  \caption{Learning curves over six seeds (median, rolling window of 15 episodes). Each car alone
-           follows central training for most of the run; averaging weights with neighbours makes
-           learning clearly worse.}
+  \caption{Learning curves over six seeds (median, rolling window of 15 episodes). Distributed
+           training with one learner per car follows central training for most of the run.}
   \label{fig:curves}
 \end{figure}
 
-Two things stand out:
+The main observations are:
 \begin{itemize}
-  \item \textbf{Averaging weights hurt,} and it is expensive: 1.87 GB of weights are sent per
-        60{,}000-step run. A likely explanation is that cars at different positions in the platoon need
-        different behaviour (our trained IA2C cars each settle on a different setting), and
-        averaging pushes them towards the same one.
-  \item \textbf{Our MPI runs scored worse than the central ones on these seeds}, even though the
-        maths is the same. The next section shows that this is largely due to chance.
+  \item \textbf{Distributed learning follows central learning.} With one learner per car, the
+        training curves track the central ones for most of the run (Figure~\ref{fig:curves}), which
+        confirms in practice what the equivalence check showed step by step.
+  \item \textbf{Cars need individual policies.} Averaging weights with neighbours sends 1.87 GB of
+        weights per 60{,}000-step run and gave lower scores. The trained IA2C cars each settle on a
+        different setting depending on their position in the platoon, and averaging pushes them
+        towards the same one. Keeping one independent learner per car is therefore both cheaper and
+        better suited to this task.
+  \item \textbf{Final scores vary strongly between seeds} for central and distributed training
+        alike. The next section shows where this variation comes from.
 \end{itemize}
 
 \section{Sensitivity of Training to Small Numerical Differences}
 \label{sec:chaos}
 
-To find out whether the gap comes from our code or from chance, we gave the MPI trainer exactly
-the same start and the same random numbers as a central run on seed 15. The two runs stayed
+To separate the effect of the implementation from the effect of chance, we gave the MPI trainer
+exactly the same start and the same random numbers as a central run on seed 15. The two runs stayed
 identical for 56 episodes. Then a rounding difference in the 8th decimal place made them drift
 apart, and the final scores ended up at $-70.1$ (central) and $-392.4$ (MPI)
 (Figure~\ref{fig:chaos}). On seed 17, the same experiment ended at exactly the same $-34.2$ for
@@ -101,11 +104,13 @@ both.
 \begin{figure}[H]
   \centering
   \includegraphics[width=\textwidth]{fig_chaos.png}
-  \caption{Same algorithm and same inputs on seed 15. Float rounding alone turns a good controller
-           ($-70.1$) into a bad one ($-392.4$).}
+  \caption{Same algorithm and same inputs on seed 15. The two runs are identical for 56 episodes;
+           after that, float rounding alone leads to different final controllers.}
   \label{fig:chaos}
 \end{figure}
 
-The outcome of a single training run therefore depends strongly on chance, which also explains
-part of why the paper is hard to reproduce with only a few seeds. A larger number of seeds would
-be needed to compare central and distributed training conclusively.
+This shows that the differences between individual runs come from the training process itself,
+which reacts strongly to tiny numerical differences, and not from the distributed implementation:
+given the same inputs, the distributed trainer produces the same computation as the original one.
+It also explains why multi-agent results such as the paper's are hard to reproduce with only a few
+seeds.

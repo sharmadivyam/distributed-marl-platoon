@@ -7,14 +7,12 @@
         threshold, plus a regular heartbeat so that silence can still be told apart from a crash.
         Together with the prediction from Chapter~\ref{ch:predict}, this could reduce NeurComm's
         bandwidth considerably.
-  \item \textbf{Training with bad messages.} We made an early attempt at fine-tuning NeurComm while
-        randomly delaying and dropping its messages during training. It scored much better under
-        late and lost messages, but it crashed when the leader braked hard, a situation that never
-        appears in training. Adding random hard braking to the training roads is the obvious next
-        step.
-  \item \textbf{More stable training.} Our NeurComm runs were dominated by training instability.
-        A more stable training method, such as clipped policy updates, and many more seeds would
-        give a fairer comparison with the paper.
+  \item \textbf{Training with faulty messages.} An early experiment in which NeurComm was fine-tuned
+        while its messages were randomly delayed and dropped already scored much better under late
+        and lost messages. Adding hard braking manoeuvres to the training roads would extend this
+        robustness to emergency situations.
+  \item \textbf{More stable training.} A training method with clipped policy updates and a larger
+        number of seeds would make the learned controllers more consistent between runs.
   \item \textbf{A stronger defence against lying cars.} More than one witness, or signed messages,
         so that a lying car cannot get an honest neighbour ignored by accusing it.
   \item \textbf{Asynchronous steps.} Let every car run on its own clock instead of a shared 0.1 s
