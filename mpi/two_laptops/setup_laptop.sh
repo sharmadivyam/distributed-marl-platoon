@@ -12,7 +12,9 @@ brew list open-mpi >/dev/null 2>&1 || brew install open-mpi
 if [ -z "$SRC" ]; then                       # laptop A: copy this repository
   REPO="$(cd "$(dirname "$0")/../.." && pwd)"
   mkdir -p "$DEST"
-  rsync -a --exclude '.venv' --exclude '.git' --exclude 'demo/repro' --exclude 'mpi/train' --exclude '__pycache__' "$REPO/" "$DEST/"
+  rsync -a --exclude '.venv' --exclude '.git' --exclude 'demo/repro' --exclude 'mpi/train' --exclude '__pycache__' \
+        --exclude 'ideas/predict/logs' --exclude 'ideas/logs' --exclude 'ideas/robust/runs' \
+        --exclude 'demo/final_report' --exclude 'mpi/results/logs' "$REPO/" "$DEST/"
   NC=demo/repro/nc_alpha0.9_seed13/ma2c_nc_catchup     # the NeurComm model used by MPI
   mkdir -p "$DEST/$NC/data" "$DEST/$NC/model/best"
   cp "$REPO/$NC"/data/*.ini "$DEST/$NC/data/" && cp "$REPO/$NC"/model/best/*.pt "$DEST/$NC/model/best/"
@@ -30,7 +32,13 @@ PY=/usr/bin/python3
 echo "Using $($PY --version) at $(command -v $PY)"
 [ -d .venv ] || "$PY" -m venv .venv
 .venv/bin/pip install -q --upgrade pip
-.venv/bin/pip install -q -r demo/requirements.txt mpi4py
+if [ "$(uname -m)" = "x86_64" ]; then
+  # Intel Mac: PyTorch stopped making Intel macOS builds after 2.2.2 (which needs numpy < 2)
+  echo "Intel Mac: installing torch 2.2.2"
+  .venv/bin/pip install -q torch==2.2.2 'numpy<2' pandas matplotlib mpi4py
+else
+  .venv/bin/pip install -q -r demo/requirements.txt mpi4py
+fi
 # MPI starts remote processes over a non-interactive ssh, which does not read ~/.zshrc:
 # make Homebrew (and so Open MPI) visible there too.
 # (only needed on laptop B, the one that MPI reaches over ssh)
@@ -42,3 +50,4 @@ echo
 echo "Done. Project at $DEST"
 echo "This laptop's MPI hostname: $(scutil --get LocalHostName).local"
 mpirun --version | head -1
+.venv/bin/python -c "import sys, torch, mpi4py; print('Python', sys.version.split()[0], '| torch', torch.__version__, '| mpi4py', mpi4py.__version__)"

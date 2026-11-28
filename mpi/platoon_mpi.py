@@ -62,6 +62,21 @@ NO_V2V = {'none': (0, 0), 'radar': (0.5, 0)}   # baselines that use no messages 
 PREDICT = ('predict', 'radar_predict')          # idea 2 fallbacks (ideas/predict)
 
 
+def machine_name():
+    """This computer's own name. On macOS the Bonjour name (e.g. Divyams-MacBook-Air-2): on some
+    networks every Mac's hostname is the same (e.g. mac.dyn.snu.edu.in), which would hide that a
+    run is spread over two laptops."""
+    import subprocess
+    try:
+        name = subprocess.run(['scutil', '--get', 'LocalHostName'], capture_output=True, text=True,
+                              timeout=2).stdout.strip()
+        if name:
+            return name
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return MPI.Get_processor_name()
+
+
 def read_config(run_dir):
     import configparser
     import glob
@@ -278,7 +293,7 @@ def car_main(comm, rank, args, config, run_dir):
             learned = MessagePredictor(args.predictor)
     own_hist = {}         # tick -> my own observation (idea 2: the predictor also sees my past)
     timeout = args.timeout_ms / 1000.0
-    comm.gather(MPI.Get_processor_name(), root=ROAD)   # tell the road which machine I run on
+    comm.gather(machine_name(), root=ROAD)   # tell the road which machine I run on
     comm.Barrier()       # start together: no car may look "crashed" just because it loaded slowly
     kill_tick = int(round(args.kill_at / env.dt)) if args.kill_car == i + 1 else None
     byz_tick = int(round(args.byzantine_at / env.dt)) if args.byzantine_car == i + 1 else None
@@ -463,7 +478,7 @@ def wait_command(comm, src, t, timeout):
 
 def road_main(comm, args, config):
     n = comm.Get_size() - 1
-    hosts = comm.gather(MPI.Get_processor_name(), root=ROAD)   # machine of every rank (waits for all cars)
+    hosts = comm.gather(machine_name(), root=ROAD)   # machine of every rank (waits for all cars)
     by_host = {}
     for r, h in enumerate(hosts):
         by_host.setdefault(h.split('.')[0], []).append(r)

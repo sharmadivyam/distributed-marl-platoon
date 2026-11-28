@@ -32,7 +32,12 @@ AirDrop `platoon_bundle.zip` and `mpi/two_laptops/setup_laptop.sh` to laptop B.
 4. Note the "Local hostname" shown there, e.g. `Anshikas-MacBook-Air.local`, and the username
    (`whoami` in Terminal).
 5. If the firewall is on (System Settings > Network > Firewall), turn it off for the demo, or
-   allow incoming connections for Python when macOS asks.
+   allow incoming connections for Python when macOS asks. **Do the same on laptop A**: MPI
+   connects in both directions.
+6. If macOS asks "allow Terminal to find devices on your local network", click **Allow** (on both).
+
+Intel Macs work too: the setup script installs PyTorch 2.2.2 there, because 2.8 has no Intel build.
+Both laptops must show `Open MPI 5.0.11` at the end of the setup script.
 
 ## 4. Passwordless SSH from A to B (on laptop A)
 
@@ -76,6 +81,15 @@ Watch it in the browser:
 ```
 The lane title says "2 machines".
 
+### Numbers for the report
+
+```bash
+bash mpi/two_laptops/report_numbers.sh
+```
+Runs the same NeurComm drive on one laptop and on two laptops and prints the table for the report:
+placement, reward (-60.25), whether all 600 steps are identical, and time per step. Take a
+screenshot of this output for the report.
+
 ## If something fails
 
 | Problem | Fix |
@@ -84,7 +98,7 @@ The lane title says "2 machines".
 | SSH asks for a password | Step 4 was not completed: run `ssh-copy-id` again |
 | `prted: command not found` / `orted` not found | On laptop B, Homebrew is not on the SSH path: rerun the setup script there (it fixes `~/.zshenv`) |
 | `No such file .../Users/Shared/platoon/...` | The project is not at `/Users/Shared/platoon` on both laptops |
-| Run hangs at the start | Firewall on B is blocking MPI: turn it off for the demo |
+| Run hangs at the start | Firewall on A or B is blocking MPI: turn it off for the demo. If it still hangs, pin the Wi-Fi interface: `NET=en0 bash mpi/two_laptops/run_two_laptops.sh` (also works in front of `report_numbers.sh`) |
 | Many "stale reads" | Wi-Fi is slower than one machine: add `--timeout-ms 200` |
 | Different results on B | Both laptops must use the same package versions (the setup script installs them) |
 

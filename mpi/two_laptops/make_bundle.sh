@@ -8,6 +8,7 @@ mkdir -p "$TMP"
 rsync -a --exclude '.venv' --exclude '.git' --exclude 'demo/repro' --exclude 'demo/runs_*' \
       --exclude 'demo/videos' --exclude 'demo/presentation*' --exclude 'demo/results*' \
       --exclude 'mpi/logs' --exclude 'mpi/results' --exclude 'mpi/train' --exclude 'demo/final_report' --exclude 'envs/*_data' --exclude '__pycache__' \
+      --exclude 'ideas/predict/logs' --exclude 'ideas/logs' --exclude 'ideas/robust/runs' \
       "$REPO/" "$TMP/"
 # the NeurComm model the MPI program uses (demo/repro itself is excluded: it is large)
 NC=demo/repro/nc_alpha0.9_seed13/ma2c_nc_catchup
