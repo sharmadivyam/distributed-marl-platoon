@@ -3,8 +3,7 @@
 
 \section{Background and Motivation}
 
-A vehicle platoon is a line of cars driving close together behind a leading vehicle, a bit like a
-road train. If every car keeps a small and steady gap to the car in front, the road can carry more
+A vehicle platoon is a line of cars driving close together behind a leading vehicle. If every car keeps a small and steady gap to the car in front, the road can carry more
 traffic and the cars use less fuel. The hard part is keeping those gaps steady. When the leader
 slows down, the car behind sees it a little late and brakes a little harder, the next car brakes
 harder still, and the disturbance grows as it travels down the line until two cars touch. This is
@@ -23,8 +22,8 @@ that useful information can travel through the network one hop at a time. The pa
 NeurComm on traffic signal control and on a CACC platoon, and reports that it beats several
 other ways of communicating.
 
-When we read the authors' code \cite{deeprlnetwork}, we noticed something that matters a lot
-for a distributed systems project. The paper's setting is decentralized: each agent only sees its
+A study of the authors' code \cite{deeprlnetwork} showed something that is important from a
+distributed systems point of view. The paper's setting is decentralized: each agent only sees its
 neighbours. The implementation is not. All agents live inside one Python process, inside one
 neural network object, and when agent 3 ``receives a message'' from agent 4, it simply reads row 4
 of an array that every agent can access. Messages are never late, never lost and never wrong,

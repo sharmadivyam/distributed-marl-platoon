@@ -5,8 +5,8 @@
   \item \textbf{Send only when something changed.} Most NeurComm messages are very similar to the
         previous one. A car could send a new message only when its values change by more than a
         threshold, plus a regular heartbeat so that silence can still be told apart from a crash.
-        Together with the prediction from Chapter~\ref{ch:predict}, this could cut NeurComm's
-        bandwidth a lot.
+        Together with the prediction from Chapter~\ref{ch:predict}, this could reduce NeurComm's
+        bandwidth considerably.
   \item \textbf{Training with bad messages.} We made an early attempt at fine-tuning NeurComm while
         randomly delaying and dropping its messages during training. It scored much better under
         late and lost messages, but it crashed when the leader braked hard, a situation that never

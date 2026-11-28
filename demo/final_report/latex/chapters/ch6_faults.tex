@@ -107,7 +107,7 @@ controller crashes when every message is 0.5 s old.
   \label{fig:shotdelay}
 \end{figure}
 
-We took three things from this experiment:
+Three observations follow from this experiment:
 \begin{itemize}
   \item \textbf{Late is worse than lost.} An old value looks exactly like a valid value, so the car
         acts on wrong information without knowing it.
@@ -152,7 +152,7 @@ automatic emergency brake, that does not depend on the controller process.
   \label{fig:shotcrash}
 \end{figure}
 
-We also ran into the classic weakness of timeout-based failure detectors ourselves. On a busy
+The classic weakness of timeout-based failure detectors also appeared in our runs. On a busy
 laptop with a short timeout, a slow process looks exactly like a crashed one. At the start of some
 runs the IA2C cars were declared dead while they were still loading PyTorch. We fixed this with a
 start-up barrier, so that the clock only starts once every process is ready.
@@ -257,5 +257,5 @@ controller and IA2C, the radar check alone was already enough.
   \item Car 4 is itself the only witness for car 3, so a liar could falsely accuse car 3. Stopping
         that needs more witnesses or signed messages.
   \item NeurComm never crashed from lies, even without a defence, although it suffers the most
-        from late messages. We do not fully understand why yet.
+        from late messages. The reason for this is left for future study.
 \end{itemize}

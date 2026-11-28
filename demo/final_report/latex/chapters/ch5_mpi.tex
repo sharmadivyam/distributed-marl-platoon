@@ -30,9 +30,9 @@ Figure~\ref{fig:mpiarch} shows the layout. There are two kinds of processes:
   \label{fig:mpiarch}
 \end{figure}
 
-The road process exists only because we do not have real cars. In a real platoon the physics is
-the real world and the sensors are real sensors; every decision is already made inside the car
-processes.
+The road process stands in for the physical world, since no real vehicles are used. In a real
+platoon the physics is the real world and the sensors are real sensors; every decision is already
+made inside the car processes.
 
 \section{One Control Step}
 
@@ -68,8 +68,8 @@ instead of blocking forever (Chapter~\ref{ch:faults}).
 
 \section{Splitting NeurComm Into One Piece per Car}
 
-IA2C was easy to split, since the original code already keeps a separate network for every
-agent, and each car process simply loads its own one. NeurComm took more care, because in the
+IA2C splits directly, since the original code already keeps a separate network for every agent,
+and each car process loads its own one. NeurComm requires more work, because in the
 original code it is one big network for all agents (Section~\ref{sec:papercode}). We wrote a small
 class that takes car $i$'s own pieces out of the trained network: its three message encoders, its
 LSTM and its actor head. It then repeats the original forward pass for that one agent. The
@@ -112,8 +112,8 @@ With the radar only controller, which sends no messages at all, the platoon cras
 is slowing down once its gap has already shrunk, so it brakes late and harder. The car behind sees
 an even bigger change, and the wave grows car by car until two cars touch, which is exactly the
 string instability described in Chapter~\ref{ch:lit}. One number per step from the front car
-is enough to stop this. That was the clearest proof for us that in this system communication is
-a safety feature and not just an optimisation.
+is enough to stop this. This shows that in this system communication is a safety feature and not
+only an optimisation.
 
 \section{Scaling}
 

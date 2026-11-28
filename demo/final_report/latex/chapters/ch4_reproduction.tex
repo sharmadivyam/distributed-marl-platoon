@@ -7,8 +7,8 @@ we score a model, and what came out.
 
 \section{Training Setup}
 
-We started from the authors' PyTorch code \cite{deeprlnetwork}, fixed the parts that no longer
-ran on a current Mac and a current PyTorch version, and trained on the catch-up task. We did not
+We started from the authors' PyTorch code \cite{deeprlnetwork}, updated it to run with current
+library versions, and trained on the catch-up task. We did not
 change the learning code itself. Table~\ref{tab:hparams} lists the settings, which are the ones in
 the released configuration files.
 
@@ -65,22 +65,22 @@ run.
 \end{table}
 
 We later trained IA2C on three more seeds (15, 16 and 17) and got $-70.1$, $-431.9$ and $-34.2$.
-Over six seeds, IA2C beats the fixed controller three times (median $-82.3$). When it works, it
-works very well: seed 12 scores about twice as well as the fixed controller.
+Over six seeds, IA2C beats the fixed controller three times (median $-82.3$). The best IA2C model
+(seed 12) scores about twice as well as the fixed controller.
 
 \section{What We Tried for NeurComm}
 
 \paragraph{Spatial discount.} The released configuration files set the spatial discount off,
 so every agent gets the same global reward, while the paper's method uses it. Turning it on with
-$\gamma_s = 0.9$ (Equation~(\ref{eq:spatial})) helped a lot: the mean went from $-402.3$ to
+$\gamma_s = 0.9$ (Equation~(\ref{eq:spatial})) improved the results considerably: the mean went from $-402.3$ to
 $-221.1$, and seed 13 came close to the fixed controller ($-94.3$).
 
 \paragraph{Longer training.} We then trained four times longer, 250{,}000 steps per seed. This
-changed nothing at all. In all three seeds the best model was found before 60{,}000 steps (at
+did not change the results. In all three seeds the best model was found before 60{,}000 steps (at
 41k, 38k and 29k steps), so the final scores are exactly the same.
 Figure~\ref{fig:nc250k} shows why. The typical test score stays flat over the whole run, and good
-models appear early by chance, after which training drifts away from them. Training is unstable,
-not too short.
+models appear early by chance, after which training drifts away from them. The limiting factor is the
+stability of training rather than its length.
 
 \begin{figure}[H]
   \centering
@@ -94,16 +94,16 @@ not too short.
 
 We count this as a \emph{partial} reproduction. The setup works and IA2C learns good controllers
 on some seeds, but NeurComm, the paper's main method, did not beat the hand-tuned controller in
-any of our runs. Our best guesses for why are:
+any of our runs. The likely reasons are:
 \begin{itemize}
   \item the paper's numbers come from the authors' older TensorFlow code, and we used their
         PyTorch port;
-  \item the released configurations have the spatial discount turned off, which hurt a lot;
+  \item the released configurations have the spatial discount turned off, which lowers the results considerably;
   \item multi-agent training is very sensitive to the seed, as also reported by Henderson et al.
         \cite{henderson2018}. Section~\ref{sec:chaos} shows that even float rounding is enough to
         turn a good run into a bad one.
 \end{itemize}
-We did not keep tuning NeurComm. The rest of the project only needed trained models to run as a
-distributed system, not the best possible controller. For all later experiments we use the IA2C
+Further tuning of NeurComm was outside the scope of this project, since the remaining work
+requires trained models to run as a distributed system rather than the best possible controller. For all later experiments we use the IA2C
 model from seed 12 and the NeurComm model with spatial discount 0.9 from seed 13, which are the
 best ones of each.

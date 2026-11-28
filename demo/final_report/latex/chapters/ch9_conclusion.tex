@@ -29,14 +29,13 @@ break on purpose. Looking back at the objectives from Chapter~\ref{ch:intro}:
 
 \begin{itemize}
   \item A learned multi-agent controller can be split into processes that only exchange messages
-        without changing a single number of its behaviour, but only if one checks this step by step.
-        Our equivalence checks caught several bugs that would otherwise have quietly changed the
-        results.
+        without changing a single number of its behaviour. Step-by-step equivalence checks are
+        essential to confirm this.
   \item In this system, communication is a safety feature: without it, the platoon crashes in 11 s.
   \item A late value is more dangerous than a missing one, because it looks valid. The best fallback
         for missing or old data is the node's own local sensing.
   \item Detecting a crashed node with a timeout is not enough to stop an accident, and a short
-        timeout falsely suspects slow nodes. We saw both problems ourselves.
+        timeout falsely suspects slow nodes. Both effects were observed in our experiments.
   \item Byzantine faults are harder, but in a physical system local sensors offer a way to check
         what others claim, and gossip with a witness rule spreads that knowledge around the faulty
         node.

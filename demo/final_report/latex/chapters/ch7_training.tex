@@ -81,14 +81,14 @@ how the test score develops during training.
 Two things stand out:
 \begin{itemize}
   \item \textbf{Averaging weights hurt,} and it is expensive: 1.87 GB of weights are sent per
-        60{,}000-step run. Our guess is that cars at different positions in the platoon need
+        60{,}000-step run. A likely explanation is that cars at different positions in the platoon need
         different behaviour (our trained IA2C cars each settle on a different setting), and
         averaging pushes them towards the same one.
   \item \textbf{Our MPI runs scored worse than the central ones on these seeds}, even though the
-        maths is the same. The next section explains why we think this is mostly luck.
+        maths is the same. The next section shows that this is largely due to chance.
 \end{itemize}
 
-\section{Why Single Runs Are a Lottery}
+\section{Sensitivity of Training to Small Numerical Differences}
 \label{sec:chaos}
 
 To find out whether the gap comes from our code or from chance, we gave the MPI trainer exactly
@@ -106,6 +106,6 @@ both.
   \label{fig:chaos}
 \end{figure}
 
-So a single training run behaves a lot like a lottery ticket, which also explains part of why
-the paper is hard to reproduce with only a few seeds. Still, 3 of 6 against 0 of 12 is a big gap,
-and we would want many more seeds before claiming that the two are equal in practice.
+The outcome of a single training run therefore depends strongly on chance, which also explains
+part of why the paper is hard to reproduce with only a few seeds. A larger number of seeds would
+be needed to compare central and distributed training conclusively.
